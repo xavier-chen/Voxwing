@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxwing · Wake once. Keep going.</title>
+<meta name="description" content="A 45-second introduction to Voxwing, a Mandarin voice assistant for your desktop. English narration with English and Simplified Chinese captions.">
+<meta name="theme-color" content="#090b18">
+<meta property="og:title" content="Voxwing · Wake once. Keep going.">
+<meta property="og:image" content="https://xavier-chen.github.io/Voxwing/poster.jpg">
+<meta property="og:description" content="Watch how one wake phrase can take you from opening a browser to finding a lakeside bike route.">
+<link rel="icon" href="mark.svg">
+<style>
+* {box-sizing:border-box}
+:root {color-scheme:dark;--mint:#91f5d7;--soft:#bcc2de;--rule:#ffffff20}
+body {margin:0;min-height:100vh;background:radial-gradient(ellipse at 85% 15%,#21184c,transparent 53%),radial-gradient(ellipse at 0% 100%,#0e2639,transparent 50%),#090b18;color:#fbfbff;font:16px/1.5 system-ui,sans-serif}
+main {width:min(92%,1080px,calc(133vh + 80px));margin:auto;padding-bottom:32px}
+header,nav,.brand,.links,.details {display:flex;align-items:center}
+header,.details {justify-content:space-between;gap:16px}
+header {padding:clamp(18px,3vh,34px) 0}
+.brand {gap:10px;font-size:23px;font-weight:650;letter-spacing:-.04em}
+a {color:inherit;text-decoration:none}
+a:hover,button:hover {color:var(--mint)}
+:focus-visible {outline:3px solid var(--mint);outline-offset:5px}
+nav,.links {gap:22px;font-size:14px;font-weight:500}
+nav a:last-child {border:1px solid #ffffff42;border-radius:32px;padding:7px 17px}
+.screen {position:relative;border-radius:18px;overflow:hidden;background:#0f1126;box-shadow:0 25px 70px #01031055,0 0 0 1px #ffffff23}
+video {width:100%;aspect-ratio:16/9;display:block}
+video:focus-visible {outline-offset:-5px}
+.details {padding:24px 0 22px;flex-wrap:wrap}
+h1 {font-size:clamp(27px,3.4vw,42px);letter-spacing:-.055em;font-weight:620;margin:0;line-height:1.15}
+h1 span,.links a:first-child {color:var(--mint)}
+p {font-size:14px;color:var(--soft);margin:8px 0 0}
+#chapters {border-top:1px solid var(--rule);display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding-top:20px}
+button {cursor:pointer;text-align:left;color:inherit;font:500 15px/1.5 system-ui;border:0;background:none;padding:0}
+time {font-variant-numeric:tabular-nums;color:#b5a8ff;font-size:13px;display:block}
+@media(max-width:760px){#chapters{grid-template-columns:repeat(3,1fr);gap:16px}.details{display:block}.links{margin-top:16px}nav{gap:12px}.screen{border-radius:10px}nav a:last-child{padding:5px 10px}.brand{font-size:20px}}
+@media(max-width:440px){#chapters{grid-template-columns:repeat(2,1fr)}nav{font-size:13px}.brand img{width:28px}}
+</style></head>
+<body><main>
+<header>
+<a class="brand" href="https://github.com/xavier-chen/Voxwing"><img src="mark.svg" alt="" width="36" height="36">Voxwing</a>
+<nav aria-label="Project"><a href="https://github.com/xavier-chen/Voxwing/blob/main/README.zh-CN.md" lang="zh-CN">中文文档</a><a href="https://github.com/xavier-chen/Voxwing/releases/tag/v0.3.0">Get Voxwing ↗</a></nav>
+</header>
+<section class="screen" aria-label="Product film">
+<video id="film" controls playsinline preload="metadata" poster="poster.jpg" aria-label="Voxwing desktop voice assistant demo">
+<source src="voxwing.mp4" type="video/mp4">
+<track kind="captions" label="English" src="en.vtt" srclang="en">
+<track kind="subtitles" label="简体中文" src="zh-CN.vtt" srclang="zh-CN">
+<a href="voxwing.mp4">Download the film</a>
+</video></section>
+<div class="details">
+<div><h1>Wake once. <span>Keep going.</span></h1>
+<p>45 seconds · English narration · Captions in English and 简体中文</p></div>
+<div class="links"><a href="voxwing.mp4" download="Voxwing-EN-45s-1080p.mp4">Download MP4 ↓</a><a href="https://github.com/xavier-chen/Voxwing">GitHub ↗</a></div>
+</div>
+<section id="chapters" aria-label="Jump to a chapter">
+<button data-start="4"><time>00:04</time>Wake phrase</button>
+<button data-start="9.5"><time>00:09</time>Browsing</button>
+<button data-start="18"><time>00:18</time>Smart clicks</button>
+<button data-start="24.5"><time>00:24</time>On-device AI</button>
+<button data-start="30"><time>00:30</time>Confirmation</button>
+<button data-start="36.5"><time>00:36</time>Plugins</button>
+</section>
+</main>
+<script>
+const film = document.getElementById('film');
+document.querySelectorAll('button[data-start]').forEach(button => button.addEventListener('click', () => {
+  film.currentTime = Number(button.dataset.start);
+  film.play().catch(() => film.focus());
+}));
+</script></body></html>
