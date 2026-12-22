@@ -1,5 +1,6 @@
 //! Planning has no access to the OS input device. The host reviews every plan.
 pub mod control;
+pub mod english;
 pub mod jev;
 pub mod plugins;
 pub mod vision;
@@ -44,6 +45,36 @@ impl Action {
             Self::Move { .. } | Self::Pointer { .. } => "pointer",
             Self::Open { .. } => "open",
             Self::Answer { .. } => "answer",
+        }
+    }
+    pub fn english(&self) -> String {
+        match self {
+            Self::Key { key } => format!(
+                "Shortcut · {}",
+                SHORTCUTS
+                    .iter()
+                    .find(|v| v.0 == key)
+                    .map(|v| v.2)
+                    .unwrap_or(key)
+            ),
+            Self::Scroll { lines } => format!(
+                "Scroll {} {} lines",
+                if *lines > 0 { "down" } else { "up" },
+                lines.unsigned_abs()
+            ),
+            Self::Click { x, y } => {
+                format!("Click at {:.1}%, {:.1}%", *x as f32 / 10., *y as f32 / 10.)
+            }
+            Self::Move { dx, dy } => format!("Move pointer by ({dx}, {dy}) pixels"),
+            Self::Pointer { button } => match button {
+                Pointer::Left => "Click",
+                Pointer::Right => "Right click",
+                Pointer::Double => "Double click",
+            }
+            .into(),
+            Self::Type { text } => format!("Type “{text}”"),
+            Self::Open { url } => format!("Open {url}"),
+            Self::Answer { text } => text.clone(),
         }
     }
     pub fn describe(&self) -> String {
@@ -187,6 +218,17 @@ impl Plan {
     pub fn actions(&self) -> &[Action] {
         &self.actions
     }
+    pub fn display(&self, english: bool) -> String {
+        if english {
+            self.actions
+                .iter()
+                .map(Action::english)
+                .collect::<Vec<_>>()
+                .join(" → ")
+        } else {
+            self.summary()
+        }
+    }
     pub fn summary(&self) -> String {
         self.actions
             .iter()
@@ -237,22 +279,35 @@ fn movement(phrase: &str) -> Option<Action> {
 pub fn local(input: &str, plugins: &[plugins::Plugin]) -> Result<Option<Plan>> {
     let input = input.trim();
     ensure!(valid_text(input, 360), "请输入 1 到 360 个字符的单行指令");
+    let input = if input.is_ascii() && english::after(input, "type").is_none() {
+        control::clean(input)
+    } else {
+        input
+    };
     let phrase = input
         .trim_end_matches(['。', '！', '!', '.'])
         .to_ascii_lowercase();
     let action = match phrase.as_str() {
-        "向下滑动" | "向下滚动" | "下滑" | "往下滚" | "向下滚" | "scroll down" => {
-            Some(Action::Scroll { lines: 4 })
+        "向下滑动"
+        | "向下滚动"
+        | "下滑"
+        | "往下滚"
+        | "向下滚"
+        | "scroll down"
+        | "scrolled down"
+        | "scroll down a little" => Some(Action::Scroll { lines: 4 }),
+        "向上滑动" | "向上滚动" | "上滑" | "往上滚" | "向上滚" | "scroll up" | "scrolled up"
+        | "scroll up a little" => Some(Action::Scroll { lines: -4 }),
+        "go back" | "back to the previous page" | "返回上一页" | "后退" | "返回上页" => {
+            Some(Action::Key { key: "back".into() })
         }
-        "向上滑动" | "向上滚动" | "上滑" | "往上滚" | "向上滚" | "scroll up" => {
-            Some(Action::Scroll { lines: -4 })
+        "open a new tab" | "open new tab" | "新建标签" | "打开新标签页" => {
+            Some(Action::Key {
+                key: "new_tab".into(),
+            })
         }
-        "返回上一页" | "后退" | "返回上页" => Some(Action::Key { key: "back".into() }),
-        "新建标签" | "打开新标签页" => Some(Action::Key {
-            key: "new_tab".into(),
-        }),
         "点一下" | "鼠标点击" | "点击鼠标" | "单击鼠标" | "点击" | "单击" | "鼠标左键"
-        | "左键单击" | "click" => Some(Action::Pointer {
+        | "左键单击" | "click" | "left click" | "click here" => Some(Action::Pointer {
             button: Pointer::Left,
         }),
         "右击" | "右键" | "鼠标右键" | "右键单击" | "right click" => {
@@ -263,20 +318,33 @@ pub fn local(input: &str, plugins: &[plugins::Plugin]) -> Result<Option<Plan>> {
         "双击" | "鼠标双击" | "double click" => Some(Action::Pointer {
             button: Pointer::Double,
         }),
+        "refresh" | "refresh page" => Some(Action::Key {
+            key: "reload".into(),
+        }),
+        "go forward" => Some(Action::Key {
+            key: "forward".into(),
+        }),
+        "press enter" => Some(Action::Key {
+            key: "enter".into(),
+        }),
+        "press escape" => Some(Action::Key {
+            key: "escape".into(),
+        }),
         _ => SHORTCUTS
             .iter()
             .find(|v| v.1 == phrase || v.2 == phrase)
             .map(|v| Action::Key {
                 key: v.0.to_owned(),
             })
-            .or_else(|| movement(&phrase)),
+            .or_else(|| movement(&phrase))
+            .or_else(|| english::movement(&phrase)),
     };
     if let Some(action) = action {
         return Plan::new("本地指令", vec![action]).map(Some);
     }
     if let Some(text) = input
         .strip_prefix("输入")
-        .or_else(|| input.strip_prefix("type "))
+        .or_else(|| english::after(input, "type"))
     {
         return Plan::new(
             "本地指令",
@@ -286,12 +354,24 @@ pub fn local(input: &str, plugins: &[plugins::Plugin]) -> Result<Option<Plan>> {
         )
         .map(Some);
     }
+    if let Some(text) = english::find(input) {
+        return Plan::new(
+            "Find on page",
+            vec![
+                Action::Key { key: "find".into() },
+                Action::Type {
+                    text: text.to_string(),
+                },
+            ],
+        )
+        .map(Some);
+    }
     if let Some(url) = control::webpage(input) {
         return Plan::new("浏览器", vec![Action::Open { url }]).map(Some);
     }
     let mut matched = plugins
         .iter()
-        .filter(|p| p.enabled && input.starts_with(&p.meta.trigger));
+        .filter(|p| p.enabled && p.argument(input).is_some());
     if let Some(p) = matched.next() {
         ensure!(
             matched.next().is_none(),

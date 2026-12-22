@@ -1,4 +1,5 @@
 //! Speech policy is independent of the LLM and of the input driver.
+use crate::english;
 use url::Url;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Risk {
@@ -18,8 +19,22 @@ impl Risk {
             Self::Protected => "手动操作",
         }
     }
+    pub fn english_confirmation(self) -> &'static str {
+        match self {
+            Self::Send => "confirm sending",
+            Self::Delete => "confirm removal",
+            Self::Pay => "confirm payment",
+            Self::Submit => "confirm submit",
+            Self::Protected => "",
+        }
+    }
     pub fn accepts(self, text: &str) -> bool {
-        self != Self::Protected && text == format!("确认{}", self.verb())
+        self != Self::Protected
+            && (text == format!("确认{}", self.verb())
+                || text.eq_ignore_ascii_case(self.english_confirmation())
+                || (self == Self::Send && text.eq_ignore_ascii_case("confirm send"))
+                || (self == Self::Delete && text.eq_ignore_ascii_case("confirm delete"))
+                || (self == Self::Pay && text.eq_ignore_ascii_case("confirm pay")))
     }
 }
 pub fn risk(text: &str) -> Option<Risk> {
@@ -35,6 +50,10 @@ pub fn risk(text: &str) -> Option<Risk> {
                 "许可访问",
                 "allowaccess",
                 "grantaccess",
+                "allow",
+                "unlock",
+                "verificationcode",
+                "authenticate",
                 "口令",
                 "提权",
                 "登录",
@@ -73,6 +92,8 @@ pub fn risk(text: &str) -> Option<Risk> {
                 "buy",
                 "transfer",
                 "placeorder",
+                "donate",
+                "sendmoney",
             ],
         ),
         (
@@ -97,6 +118,10 @@ pub fn risk(text: &str) -> Option<Risk> {
                 "trash",
                 "erase",
                 "destroy",
+                "uninstall",
+                "clearhistory",
+                "emptybin",
+                "permanentlyremove",
             ],
         ),
         (
@@ -120,6 +145,8 @@ pub fn risk(text: &str) -> Option<Risk> {
                 "publish",
                 "share",
                 "postmessage",
+                "forwardmessage",
+                "postcomment",
             ],
         ),
         (
@@ -145,6 +172,11 @@ pub fn risk(text: &str) -> Option<Risk> {
                 "submit",
                 "confirm",
                 "accept",
+                "closeaccount",
+                "cancelorder",
+                "register",
+                "sign up",
+                "signup",
                 "save",
                 "reset",
                 "agree",
@@ -169,6 +201,12 @@ pub fn clean(s: &str) -> &str {
     let mut t = s
         .trim()
         .trim_matches(['，', '。', '！', '？', ',', '!', '?']);
+    if t.is_ascii() {
+        t = t.trim_end_matches('.');
+    }
+    for p in ["please", "can you", "could you", "please"] {
+        t = english::after(t, p).unwrap_or(t);
+    }
     for prefix in ["麻烦你", "请你", "请", "帮我", "给我", "替我", "直接", "再"] {
         if let Some(rest) = t.strip_prefix(prefix) {
             t = rest.trim_start()
@@ -176,29 +214,15 @@ pub fn clean(s: &str) -> &str {
     }
     t
 }
+#[path = "../../common/phrases.rs"]
+pub mod phrases;
 pub fn stop(s: &str) -> bool {
-    matches!(
-        clean(s),
-        "停下"
-            | "停止"
-            | "停"
-            | "别动"
-            | "算了"
-            | "先这样"
-            | "结束"
-            | "结束控制"
-            | "关闭语音控制"
-            | "退出控制"
-            | "停止任务"
-            | "取消操作"
-            | "取消执行"
-            | "取消"
-            | "不要了"
-            | "不用了"
-            | "结束对话"
-    )
+    phrases::stop_phrase(clean(s))
 }
 pub fn ordinal(s: &str) -> Option<usize> {
+    if s.is_ascii() {
+        return english::ordinal(s);
+    }
     if !["打开", "点击", "点", "第"]
         .iter()
         .any(|p| s.starts_with(p))
@@ -231,6 +255,9 @@ pub fn ordinal(s: &str) -> Option<usize> {
     (1..=20).contains(&n).then(|| n - 1)
 }
 pub fn select_phrase(s: &str) -> Option<&str> {
+    if let Some(t) = english::select(s) {
+        return Some(t);
+    }
     for p in [
         "帮我找到",
         "点击一下",
@@ -289,8 +316,9 @@ const SITES: &[(&str, &str)] = &[
 ];
 pub fn search(site: &str, q: &str) -> Option<String> {
     let (base, k) = match site {
-        "谷歌" => ("https://www.google.com/search", "q"),
-        "必应" => ("https://www.bing.com/search", "q"),
+        "谷歌" | "google" => ("https://www.google.com/search", "q"),
+        "youtube" => ("https://www.youtube.com/results", "search_query"),
+        "必应" | "bing" => ("https://www.bing.com/search", "q"),
         "哔哩哔哩" | "b站" => ("https://search.bilibili.com/all", "keyword"),
         "百度" | "" | "网页" | "浏览器" => ("https://www.baidu.com/s", "wd"),
         _ => return None,
@@ -302,8 +330,26 @@ pub fn search(site: &str, q: &str) -> Option<String> {
     u.query_pairs_mut().append_pair(k, q);
     Some(u.into())
 }
+pub(crate) fn https_root(body: &str) -> Option<String> {
+    if body.starts_with("https://")
+        && let Ok(u) = Url::parse(body)
+        && u.username().is_empty()
+        && u.password().is_none()
+        && u.host_str().is_some()
+        && u.query().is_none()
+        && u.path() == "/"
+        && u.fragment().is_none()
+        && !body.contains('\\')
+    {
+        return Some(u.into());
+    }
+    None
+}
 pub fn webpage(s: &str) -> Option<String> {
     let word = clean(s);
+    if let Some(url) = english::webpage(word) {
+        return Some(url);
+    }
     let target = ["打开一下", "打开", "去", "进入", "访问", "启动", "用", "在"]
         .into_iter()
         .find_map(|p| word.strip_prefix(p));
@@ -333,17 +379,8 @@ pub fn webpage(s: &str) -> Option<String> {
         }) {
             return Some((*url).into());
         }
-        if body.starts_with("https://")
-            && let Ok(u) = Url::parse(body)
-            && u.username().is_empty()
-            && u.password().is_none()
-            && u.host_str().is_some()
-            && u.query().is_none()
-            && u.path() == "/"
-            && u.fragment().is_none()
-            && !body.contains('\\')
-        {
-            return Some(u.into());
+        if let Some(url) = https_root(body) {
+            return Some(url);
         }
     }
     for p in ["搜索一下", "搜索", "搜一下", "搜一搜", "查一下", "搜"] {

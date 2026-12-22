@@ -13,7 +13,7 @@ impl App {
         if locked {
             self.disarm();
             self.clear();
-            self.ui.set_note("锁屏期间语音已暂停".into());
+            self.ui.set_note(self.tr("锁屏期间语音已暂停").into());
         } else {
             self.ui.set_note("".into());
             self.command("arm");
@@ -36,7 +36,10 @@ impl App {
         {
             return Ok(());
         }
-        ensure!(settings::ready(), "缺少本地语音组件");
+        ensure!(
+            settings::ready(self.settings.borrow().lang()),
+            "缺少本地语音组件"
+        );
         let mut cmd = Command::new(settings::worker());
         #[cfg(windows)]
         {
@@ -44,8 +47,8 @@ impl App {
             cmd.creation_flags(0x08000000);
         }
         let mut child = cmd
-            .arg("--wake")
-            .arg(&self.settings.borrow().word)
+            .args(["--lang", self.settings.borrow().lang(), "--wake"])
+            .arg(self.settings.borrow().wake_word())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -67,7 +70,7 @@ impl App {
                     if app.listening_to(id)
                         && let Err(e) = app.hear(&line)
                     {
-                        app.ui.set_note(e.to_string().into());
+                        app.ui.set_note(app.tr(&e.to_string()).into());
                     }
                 });
             }
@@ -76,9 +79,15 @@ impl App {
                 if app.listening_to(id) {
                     app.disarm();
                     app.sync();
-                    app.ui
-                        .set_note(format!("语音唤醒已暂停，请保存设置重试。{error}").into());
-                    conversation::notify("语音唤醒已暂停，请检查麦克风");
+                    app.ui.set_note(
+                        if app.ui.get_english() {
+                            format!("Wake paused. Save settings to retry. {error}")
+                        } else {
+                            format!("语音唤醒已暂停，请保存设置重试。{error}")
+                        }
+                        .into(),
+                    );
+                    conversation::notify(app.tr("语音唤醒已暂停，请检查麦克风"));
                 }
             })
         });
@@ -120,8 +129,9 @@ impl App {
         }));
         let desktop = self.desktop.borrow().clone();
         let plugins = self.settings.borrow().plugins.clone();
+        let english = self.settings.borrow().english;
         thread::spawn(move || {
-            let mut brain = conversation::Conversation::default();
+            let mut brain = conversation::Conversation::new(english);
             while let Ok((body, received)) = rx.recv() {
                 if cancel.load(Ordering::Acquire) {
                     break;
@@ -132,7 +142,7 @@ impl App {
                     match result {
                         Ok(Done) => {
                             app.worker_msg("next");
-                            app.ui.set_note("已执行 · 可以继续说".into());
+                            app.ui.set_note(app.tr("已执行 · 可以继续说").into());
                         }
                         Ok(Quiet) => {}
                         Ok(Confirm(text)) => {
@@ -146,8 +156,8 @@ impl App {
                             app.ui.set_note(text.into());
                         }
                         Err(e) => {
-                            app.ui.set_note(e.to_string().into());
-                            conversation::notify(&e.to_string());
+                            app.ui.set_note(app.tr(&e.to_string()).into());
+                            conversation::notify(app.tr(&e.to_string()));
                         }
                     }
                 });
@@ -186,7 +196,7 @@ impl App {
             self.clear();
             self.begin_session();
             self.ui.set_awake(true);
-            self.ui.set_heard("请说指令…".into());
+            self.ui.set_heard(self.tr("请说指令…").into());
             #[cfg(target_os = "linux")]
             if std::env::var_os("VOXWING_TEST_SILENT").is_none() {
                 thread::spawn(|| {
@@ -209,7 +219,7 @@ impl App {
                         .try_send((body.to_owned(), std::time::Instant::now()))
                         .is_err()
                 {
-                    self.ui.set_note("正在操作，请稍后再说".into());
+                    self.ui.set_note(self.tr("正在操作，请稍后再说").into());
                 }
             }
         }
@@ -218,19 +228,52 @@ impl App {
     pub fn save_preferences(&self) -> Result<()> {
         let ui = &self.ui;
         let word = ui.get_word().trim().to_owned();
+        let english = ui.get_english();
         ensure!(
-            (2..=10).contains(&word.chars().count())
-                && word.chars().all(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
-            "请输入 2 至 10 个汉字作为唤醒词"
+            voxwing_core::control::phrases::valid_wake(&word, english),
+            "{}",
+            if english {
+                "Use 4–48 letters and spaces, up to five words."
+            } else {
+                "请输入 2 至 10 个汉字作为唤醒词"
+            }
         );
+        if ui.get_wake_enabled() {
+            ensure!(
+                settings::ready(if english { "en" } else { "zh" }),
+                "{}",
+                if english {
+                    "English model missing. Check the components folder."
+                } else {
+                    "缺少中文语音组件"
+                }
+            );
+        }
         {
             let mut state = self.settings.borrow_mut();
-            let old = (state.word.clone(), state.wake_enabled, state.native);
-            state.word = word;
+            let old = (
+                state.word.clone(),
+                state.english_word.clone(),
+                state.english,
+                state.wake_enabled,
+                state.native,
+            );
+            state.english = english;
+            if english {
+                state.english_word = word;
+            } else {
+                state.word = word;
+            }
             state.wake_enabled = ui.get_wake_enabled();
             state.native = ui.get_native();
             if let Err(e) = state.save(ui.get_base().trim(), ui.get_model().trim()) {
-                (state.word, state.wake_enabled, state.native) = old;
+                (
+                    state.word,
+                    state.english_word,
+                    state.english,
+                    state.wake_enabled,
+                    state.native,
+                ) = old;
                 return Err(e);
             }
         }
@@ -240,7 +283,7 @@ impl App {
         if ui.get_wake_enabled() {
             ui.set_page(0);
         }
-        ui.set_note("设置已保存".into());
+        ui.set_note(self.tr("设置已保存").into());
         Ok(())
     }
     #[cfg(target_os = "linux")]
@@ -251,7 +294,7 @@ impl App {
             drop(desktop);
             self.clear();
             self.sync();
-            self.ui.set_note("共享会话已结束".into());
+            self.ui.set_note(self.tr("共享会话已结束").into());
         }
     }
     #[cfg(target_os = "linux")]
@@ -261,7 +304,7 @@ impl App {
         }
         self.ui.set_authorizing(true);
         self.ui
-            .set_note("请在系统窗口授权，取消不会更改现有设置".into());
+            .set_note(self.tr("请在系统窗口授权，取消不会更改现有设置").into());
         thread::spawn(move || {
             let result = wayland::Remote::connect(screen);
             dispatch(move |a| {
@@ -272,9 +315,16 @@ impl App {
                             old.close();
                         }
                         a.sync();
-                        a.ui.set_note("已连接，本次授权可随时断开".into());
+                        a.ui.set_note(a.tr("已连接，本次授权可随时断开").into());
                     }
-                    Err(e) => a.ui.set_note(format!("授权未完成 · {e:#}").into()),
+                    Err(e) => a.ui.set_note(
+                        if a.ui.get_english() {
+                            format!("Access unavailable · {e:#}")
+                        } else {
+                            format!("授权未完成 · {e:#}")
+                        }
+                        .into(),
+                    ),
                 }
             });
         });

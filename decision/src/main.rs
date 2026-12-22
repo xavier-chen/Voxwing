@@ -87,6 +87,44 @@ fn consensus(first: &[f32], second: &[f32]) -> Option<usize> {
     }
 }
 
+// Keep an explicit lexical anchor for English ASR. An unrelated command
+// can still receive two high scores if the same distractor wins both passes.
+fn anchored(request: &str, label: &str) -> bool {
+    if !request.is_ascii() || !label.is_ascii() {
+        return true;
+    }
+    let label = label.to_ascii_lowercase();
+    let request = request.to_ascii_lowercase();
+    let split = |c: char| !c.is_ascii_alphanumeric();
+    request.split(split).any(|word| {
+        word.len() > 2
+            && !matches!(
+                word,
+                "the"
+                    | "this"
+                    | "that"
+                    | "and"
+                    | "for"
+                    | "some"
+                    | "want"
+                    | "would"
+                    | "like"
+                    | "click"
+                    | "show"
+                    | "open"
+                    | "select"
+                    | "button"
+                    | "please"
+                    | "with"
+                    | "can"
+                    | "could"
+                    | "you"
+            )
+            && label
+                .split(split)
+                .any(|term| term.trim_end_matches('s') == word.trim_end_matches('s'))
+    })
+}
 fn choose(request: &str, labels: &[String]) -> Result<Option<usize>> {
     ensure!(
         (1..=18).contains(&labels.len()) && !request.is_empty(),
@@ -103,11 +141,19 @@ fn choose(request: &str, labels: &[String]) -> Result<Option<usize>> {
             && tok.token_to_id("<eos>") == Some(SEP as u32),
         "分词器与模型不匹配"
     );
-    let question = encode(&tok, QUESTION)?;
+    let (prompt, none) = if request.is_ascii() {
+        (
+            "choice question: Which action does the user want? Choose no match if none applies.",
+            "No match",
+        )
+    } else {
+        (QUESTION, NONE)
+    };
+    let question = encode(&tok, prompt)?;
     let state = encode(&tok, request)?;
     let mut options = Vec::new();
     let budget = (254 - question.len()) / (labels.len() + 1) - 1;
-    for label in labels.iter().map(String::as_str).chain([NONE]) {
+    for label in labels.iter().map(String::as_str).chain([none]) {
         let mut token = encode(&tok, &format!(" {label}"))?;
         token.truncate(budget.min(48));
         if options.contains(&token) {
@@ -128,7 +174,7 @@ fn choose(request: &str, labels: &[String]) -> Result<Option<usize>> {
     options.reverse();
     let mut second = scores(&mut session, &question, &options, &state)?;
     second.reverse();
-    Ok(consensus(&first, &second))
+    Ok(consensus(&first, &second).filter(|i| anchored(request, &labels[*i])))
 }
 
 fn main() -> Result<()> {
@@ -142,6 +188,13 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn english_selection_needs_evidence() {
+        assert!(anchored("show my orders", "View orders"));
+        assert!(anchored("I'd like some music", "Play music"));
+        assert!(!anchored("switch the lights off", "Profile settings"));
+        assert!(!anchored("click the sand button", "The order button"));
+    }
     #[test]
     fn reject_unstable_weak_and_none() {
         assert_eq!(consensus(&[0.9, 0.1], &[0.8, 0.2]), Some(0));

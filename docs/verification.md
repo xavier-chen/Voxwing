@@ -1,3 +1,17 @@
+# 0.4.0 · English and Mandarin
+
+The Linux x86-64 release was checked on Ubuntu using synthetic speech. A temporary X11 desktop, private D-Bus session, simulated ALSA microphone and isolated Chrome profile kept the test separate from the user's desktop.
+
+- **Automated checks.** 32 workspace tests passed. Two opt-in desktop tests were skipped by the standard runner. All 11 voice library tests also passed with microphone support disabled. Formatting and Clippy passed.
+- **English session.** One “Hello computer” woke the app. The local page recorded focus on Search box, then clicks on Play music, View orders and Profile settings. “I want to listen to music” and “show my orders” exercised the local decision model. The panel stayed hidden throughout the 53.7-second run.
+- **Confirmations.** The page recorded a single click on each of three test buttons after “confirm sending”, “confirm removal” and “confirm payment”. A second deletion request was canceled. Neither that click nor a further command after cancellation appeared in the log. The page only recorded events. No real messages, files or transactions were involved.
+- **Mandarin regression.** An existing Mandarin recording produced the wake event, open browser, focus search, scroll down, return to the top and end control. Settings migration kept the original Chinese wake phrase when switching languages.
+- **Limits.** Two synthetic English voices produced errors on short phrases such as “confirm delete”. Both recognized “confirm removal” in the sample set. An incorrect phrase is never treated as a near-match confirmation. These checks do not estimate real-world accuracy, accent coverage or false wake rates. Real microphones, Windows, macOS and other desktop environments were not tested in this run.
+
+## 本版验证范围
+
+在隔离的 Linux 桌面用合成语音验证英文唤醒、连续操作、智能点击和分类确认。发送、删除、支付均使用无外部效果的本机测试按钮。短词、专名和背景噪声可能造成误识别。未用真人麦克风测试本版，以下旧版数据不代表本版性能。
+
 # 0.3.0 本机验证
 
 2026-12-20 在本机 Ubuntu GNOME Wayland 验证，测试浏览器为隔离会话中运行的原生 Google Chrome。使用临时用户目录与模拟麦克风，未读取现有浏览器标签或发送真实消息。

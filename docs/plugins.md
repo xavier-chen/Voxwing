@@ -31,3 +31,15 @@ if arg == "" { [answer("请说出会议主题")] } else { [write("【会议】" 
 允许的键名为 `copy`、`paste`、`select_all`、`undo`、`find`、`new_tab`、`next_tab`、`prev_tab`、`reload`、`zoom_in`、`zoom_out`、`page_up`、`page_down`、`home`、`end`、`escape`、`tab`、`left`、`right`、`up`、`down`、`backspace`、`space`、`enter`。
 
 每个脚本最多 16 KiB，单次求值限制 12,000 次操作。结果须为 1 到 5 个动作组成的数组。脚本没有直接截图、发送输入、读写文件、网络或进程接口。插件在面板进程内求值，有运行限制但没有独立的操作系统沙箱。请核对脚本内容、权限及预览中的实际网址。
+
+
+## English triggers
+
+English plugin triggers match whole words at the beginning of a command, ignoring ASCII letter case. Arguments retain their original case when typed. The English speech model produces lowercase text.
+
+```rhai
+// {"name":"Nudge left","trigger":"nudge left","about":"Move the pointer left six pixels","permissions":["pointer"]}
+[move_pointer(-6, 0)]
+```
+
+Open **Plugins → New plugin**, replace the sample with this script, refresh and enable it. Check the plan with `./voxwing plan "nudge left"` before speaking the command. Existing scripts keep their original names and trigger language.

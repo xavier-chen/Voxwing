@@ -6,11 +6,11 @@ import sys
 import tarfile
 import zipfile
 
-from components import MODEL, RUNTIME
+from components import SPEECH, RUNTIME
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / 'dist'
-NAME = 'Voxwing-0.3.0'
+NAME = 'Voxwing-0.4.0'
 
 
 def source_files():
@@ -41,11 +41,12 @@ def portable(target, build):
     ext = '.exe' if win else ''
     files = ['voxwing' + ext, 'voxwing-voice' + ext, RUNTIME[target][0],
              'onnxruntime-LICENSE', 'onnxruntime-ThirdPartyNotices.txt']
-    for filename, digest in MODEL.items():
-        rel = 'models/zh/' + filename
-        if decision.digest(build / rel) != digest:
-            raise ValueError('Unexpected model file ' + rel)
-        files.append(rel)
+    for lang, (_, _, manifest) in SPEECH.items():
+        for filename, digest in manifest.items():
+            rel = 'models/' + lang + '/' + filename
+            if decision.digest(build / rel) != digest:
+                raise ValueError('Unexpected model file ' + rel)
+            files.append(rel)
     if not win:
         files.append('voxwing-decision')
         for filename, digest in decision.FILES.items():

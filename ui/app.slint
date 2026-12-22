@@ -3,9 +3,10 @@ import {ScrollView, AboutSlint} from "std-widgets.slint";
 
 export struct Addon { name:string, details:string, enabled:bool, example:string }
 export component Studio inherits Window {
-    title: "声羽  ·  Voxwing";
+    title: "Voxwing";
     icon: @image-url("mark.svg"); no-frame: true;
     background: transparent; width:920px; height:654px;
+    in-out property <bool> english;
     in property <image> waves;
     in property <image> target;
     in-out property <int> page;
@@ -54,9 +55,9 @@ export component Studio inherits Window {
         drop-shadow-blur:16px; drop-shadow-color:#10134230; drop-shadow-offset-y:4px;
         WindowMoveArea {x:0;y:0;width:100%;height:80px;}
         Image { x:32px; y:23px; width:38px; height:38px; source:@image-url("mark.svg"); }
-        Label {x:79px; y:22px; height:39px; font-size:21px; font-weight:800; text:"声羽";}
-        Label {x:130px; y:24px; height:38px; font-size:18px; font-weight:700; letter-spacing:-0.5px; color:#3a3c54; text:"Voxwing";}
-        for tab[i] in [{name:"工作台", icon:@image-url("icons/wave.svg")},{name:"插件",icon:@image-url("icons/grid.svg")},{name:"设置",icon:@image-url("icons/tune.svg")}]: Rectangle {
+        if !root.english: Label {x:79px; y:22px; height:39px; font-size:21px; font-weight:800; text:"声羽";}
+        Label {x:root.english ? 80px : 130px; y:24px; height:38px; font-size:18px; font-weight:700; letter-spacing:-0.5px; color:#3a3c54; text:"Voxwing";}
+        for tab[i] in [{name:(root.english ? "Home" : "工作台"), icon:@image-url("icons/wave.svg")},{name:(root.english ? "Plugins" : "插件"),icon:@image-url("icons/grid.svg")},{name:(root.english ? "Settings" : "设置"),icon:@image-url("icons/tune.svg")}]: Rectangle {
             x:296px + 102px*i; y:24px; height:36px; width:99px;
             border-radius:11px; background:root.page==i ? #eae7ff : hit.has-hover ? #efeff6 : transparent;
             HorizontalLayout {alignment:center;spacing:8px;
@@ -65,10 +66,11 @@ export component Studio inherits Window {
             }
             hit := Hit {clicked=>{if !root.busy {root.page=i; root.command("tab");}}}
         }
+        Button {x:610px;y:25px;width:93px;height:33px;title:root.english ? "中文" : "English";active:!root.busy && !root.authorizing;invoke=>{root.command("language");}}
         Rectangle {
             x:714px; y:25px; width:61px;height:33px;border-radius:15px;
             background: root.page==3 ? #eae7ff : about.has-hover ? #e9eaf4 : transparent;
-            Hint {text:"关于";horizontal-alignment:center;width:100%;color:root.page==3 ? #5940d9 : #666982;}
+            Hint {text:(root.english ? "About" : "关于");horizontal-alignment:center;width:100%;color:root.page==3 ? #5940d9 : #666982;}
             about := Hit {enabled:!root.busy;clicked=>{root.page=3; root.command("tab");}}
         }
         for ctrl[i] in [{id:"minimize",icon:@image-url("icons/min.svg")},{id:"hide",icon:@image-url("icons/close.svg")}]: Rectangle {
@@ -91,13 +93,13 @@ export component Studio inherits Window {
                 mic := Hit {enabled:!root.busy||root.listening;clicked=>{root.command(root.awake?"cancel":"voice");}}
             }
             Label {x:146px;y:49px;height:26px;color:#c5c6f5;font-weight:600;font-size:12px; letter-spacing:1.2px;
-                text:(root.listening || root.awake) ? "正在聆听" : root.armed ? "本地唤醒  ·  待命中" : "本地语音  ·  普通话";}
+                text:(root.listening || root.awake) ? (root.english ? "Listening" : "正在聆听") : root.armed ? (root.english ? "Local wake  ·  Standby" : "本地唤醒  ·  待命中") : (root.english ? "On device  ·  English" : "本地语音  ·  普通话");}
             Label {x:145px;y:76px;height:45px;width:475px;color:white;font-size:28px;font-weight:700;overflow:elide;
-                text:(root.listening || root.awake) ? (root.heard=="" ? "请说指令…" : root.heard) : root.armed ? "说「" + root.word + "」" : "点击麦克风说话";}
+                text:(root.listening || root.awake) ? (root.heard=="" ? (root.english ? "Say a command…" : "请说指令…") : root.heard) : root.armed ? (root.english ? "Say “" + root.word + "”" : "说「" + root.word + "」") : (root.english ? "Click the mic to speak" : "点击麦克风说话");}
             Label {x:146px;y:130px;height:23px;font-size:13px;color:#d2d1f5;
-                text:(root.listening || root.awake) ? "停顿后自动结束，也可以再次点击停止" : root.armed ? "一次唤醒可连续操作，说「停下」结束" : root.shortcut;}
+                text:(root.listening || root.awake) ? (root.english ? "Pause or click the mic again to finish" : "停顿后自动结束，也可以再次点击停止") : root.armed ? (root.english ? "Keep talking after wake. Say “stop” to finish." : "一次唤醒可连续操作，说「停下」结束") : root.shortcut;}
             Rectangle {y:224px;width:100%;height:60px;
-                for m[i] in [{title:"本地指令",icon:@image-url("icons/key.svg")},{title:"屏幕助手",icon:@image-url("icons/monitor.svg")}]: Rectangle {
+                for m[i] in [{title:(root.english ? "Controls" : "本地指令"),icon:@image-url("icons/key.svg")},{title:(root.english ? "Screen" : "屏幕助手"),icon:@image-url("icons/monitor.svg")}]: Rectangle {
                     x:104px*i; y:0;width:102px;height:38px;
                     Image{x:0;width:17px;height:17px;source:m.icon;colorize:mode.color;}
                     mode := Label {x:24px;text:m.title;font-weight:600;color:root.screen==(i==1)?#6047db:#74788e;}
@@ -105,14 +107,14 @@ export component Studio inherits Window {
                     Hit {enabled:!root.busy;clicked=>{root.screen=i==1;root.command("reset");}}
                 }
                 Hint {x:229px; y:0; height:38px; width:595px;horizontal-alignment:right;overflow:elide;
-                    text:root.screen ? (root.read-only?"系统截图将发送至  ":"将发送当前屏幕截图至  ") + root.destination : (!root.can-input?"Wayland  ·  在设置里开启键鼠控制":root.wayland?"手动预览  ·  语音直接操作":"只生成预览，确认后才会执行");}
+                    text:root.screen ? (root.read-only?(root.english ? "Send a system screenshot to  " : "系统截图将发送至  "):(root.english ? "Send this screen to  " : "将发送当前屏幕截图至  ")) + root.destination : (!root.can-input?(root.english ? "Wayland · Enable input in Settings" : "Wayland  ·  在设置里开启键鼠控制"):root.wayland?(root.english ? "Manual preview · Voice control runs directly" : "手动预览  ·  语音直接操作"):(root.english ? "Review each action before running it" : "只生成预览，确认后才会执行"));}
             }
             Card {
                 y:274px;width:100%;height:65px;
                 border-color: editor.has-focus ? #9789f6 : #dbdde8;
                 drop-shadow-blur:9px;drop-shadow-color:#34298b09;drop-shadow-offset-y:3px;
                 if root.prompt=="": Hint {x:20px;font-size:15px; color:#8d91a5;
-                    text:root.screen ? "描述目标，例如，帮我找到导出按钮" : "输入指令，例如，向下滚动";}
+                    text:root.screen ? (root.english ? "Describe a task, such as finding the Export button" : "描述目标，例如，帮我找到导出按钮") : (root.english ? "Try a command, such as scroll down" : "输入指令，例如，向下滚动");}
                 editor := TextInput {
                     x:20px;width:root.prompt==""?628px:535px;height:100%;text<=>root.prompt; enabled: !root.busy;single-line:true;
                     color:#25233c;font-size:16px;vertical-alignment:center;
@@ -120,28 +122,28 @@ export component Studio inherits Window {
                     accepted=>{if !root.screen { root.command("plan"); }}
                     edited=>{root.command("edit");}
                 }
-                if root.prompt!="" && !root.busy: Button {x:564px;width:98px;height:45px;title:"复制文字";
+                if root.prompt!="" && !root.busy: Button {x:564px;width:98px;height:45px;title:(root.english ? "Copy text" : "复制文字");
                     invoke=>{editor.select-all();editor.copy();root.command("copied");}}
-                Button {x:673px;width:140px;height:45px;primary:true;title:root.screen?"截屏并发送":"预览指令";
+                Button {x:673px;width:140px;height:45px;primary:true;title:root.screen?(root.english ? "Send screen" : "截屏并发送"):(root.english ? "Preview" : "预览指令");
                     glyph:root.screen?@image-url("icons/spark.svg"):@image-url("icons/arrow.svg");
                     active:!root.busy;invoke=>{root.command("plan");}}
             }
             if root.message=="" && !root.busy: Rectangle {
                 x:0; y:361px;width:824px;height:120px;
-                Label {x:0;y:0;height:24px;text:root.screen?"试试这些问题":"常用指令";font-size:15px;font-weight:700;}
+                Label {x:0;y:0;height:24px;text:root.screen?(root.english ? "Try asking" : "试试这些问题"):(root.english ? "Quick actions" : "常用指令");font-size:15px;font-weight:700;}
                 for quick[i] in [
-                    {title:"向下滚动",desc:"浏览下一段内容",example:"找出当前页面的搜索按钮",glyph:@image-url("icons/down.svg"),color:#6148e7,bg:#efeaff},
-                    {title:"新建标签页",desc:"在浏览器中打开新标签",example:"总结屏幕上的主要内容",glyph:@image-url("icons/tab.svg"),color:#107e85,bg:#ddf5f3},
-                    {title:"页内查找",desc:"用关键词定位文字",example:"解释当前界面的提示信息",glyph:@image-url("icons/search.svg"),color:#c46b31,bg:#fff0dc}
+                    {title:(root.english ? "Scroll down" : "向下滚动"),desc:(root.english ? "Read further" : "浏览下一段内容"),example:(root.english ? "Find the search button" : "找出当前页面的搜索按钮"),glyph:@image-url("icons/down.svg"),color:#6148e7,bg:#efeaff},
+                    {title:(root.english ? "New tab" : "新建标签页"),desc:(root.english ? "Open a browser tab" : "在浏览器中打开新标签"),example:(root.english ? "Summarize this page" : "总结屏幕上的主要内容"),glyph:@image-url("icons/tab.svg"),color:#107e85,bg:#ddf5f3},
+                    {title:(root.english ? "Find on page" : "页内查找"),desc:(root.english ? "Locate a phrase" : "用关键词定位文字"),example:(root.english ? "Explain this prompt" : "解释当前界面的提示信息"),glyph:@image-url("icons/search.svg"),color:#c46b31,bg:#fff0dc}
                 ]: Card {
                     x:i*279px;y:36px; width:266px;height:81px;
                     border-color: go.has-hover ? #a99dfb : #e3e4ed;
                     Rectangle { x:16px; width:40px;height:40px; border-radius:12px;background:quick.bg;
                         Image {source:quick.glyph;colorize:quick.color;height:20px;width:20px;} }
-                    Label {x:68px;y:16px;height:23px;text:root.screen ? ["定位控件","概括页面","解释提示"][i] : quick.title;font-weight:650;}
+                    Label {x:68px;y:16px;height:23px;text:root.screen ? [(root.english ? "Find a control" : "定位控件"),(root.english ? "Summarize" : "概括页面"),(root.english ? "Explain" : "解释提示")][i] : quick.title;font-weight:650;}
                     Hint {x:68px;y:42px;height:21px;font-size:12px;text:root.screen?quick.example:quick.desc;}
                     Image {x:232px;y:17px;width:16px;height:16px;source:@image-url("icons/corner.svg");colorize:#999caf;}
-                    go := Hit {clicked=>{root.command("reset");root.prompt=root.screen?quick.example:(i==2?"页内查找 ":quick.title);editor.focus();}}
+                    go := Hit {clicked=>{root.command("reset");root.prompt=root.screen?quick.example:(i==2?(root.english ? "Find on page " : "页内查找 "):quick.title);editor.focus();}}
                 }
             }
             if root.message!="" || root.busy: Card {
@@ -156,17 +158,17 @@ export component Studio inherits Window {
                     Rectangle{width:24px;height:24px;border-radius:12px;border-width:3px;border-color:#ff355b;
                         Rectangle{width:5px;height:5px;background:#ff355b;border-radius:3px;}}
                 }
-                Button {x:root.pending||root.can-continue?580px:712px;width:94px;title:root.busy?"停止":root.pending?"取消":"清除";invoke=>{root.command("cancel");}}
-                if root.pending||root.can-continue: Button {x:685px;width:122px;primary:true;title:root.pending?"确认执行":"再看屏幕";invoke=>{root.command(root.pending?"run":"continue");}}
+                Button {x:root.pending||root.can-continue?580px:712px;width:94px;title:root.busy?(root.english ? "Stop" : "停止"):root.pending?(root.english ? "Cancel" : "取消"):(root.english ? "Clear" : "清除");invoke=>{root.command("cancel");}}
+                if root.pending||root.can-continue: Button {x:685px;width:122px;primary:true;title:root.pending?(root.english ? "Run" : "确认执行"):(root.english ? "Check again" : "再看屏幕");invoke=>{root.command(root.pending?"run":"continue");}}
             }
         }
         if root.page==1: Rectangle {
             x:32px;y:94px;width:824px;height:470px;
-            Label{x:0;y:0;height:36px;text:"我的插件";font-size:24px;font-weight:750;}
-            Hint{x:0;y:42px;height:24px;text:"每个插件都是一个可编辑的 .rhai 文件，修改后点击刷新。";}
-            Button{x:482px;y:9px;width:82px;title:"刷新";invoke=>{root.command("reload");}}
-            Button{x:574px;y:9px;width:122px;title:"打开目录";glyph:@image-url("icons/folder.svg");invoke=>{root.command("folder");}}
-            Button{x:706px;y:9px;width:118px;title:"新建插件";glyph:@image-url("icons/plus.svg");primary:true;invoke=>{root.command("new");}}
+            Label{x:0;y:0;height:36px;text:(root.english ? "My plugins" : "我的插件");font-size:24px;font-weight:750;}
+            Hint{x:0;y:42px;height:24px;text:(root.english ? "Edit a .rhai file, then refresh." : "每个插件都是一个可编辑的 .rhai 文件，修改后点击刷新。");}
+            Button{x:482px;y:9px;width:82px;title:(root.english ? "Refresh" : "刷新");invoke=>{root.command("reload");}}
+            Button{x:574px;y:9px;width:122px;title:(root.english ? "Folder" : "打开目录");glyph:@image-url("icons/folder.svg");invoke=>{root.command("folder");}}
+            Button{x:706px;y:9px;width:118px;title:(root.english ? "New plugin" : "新建插件");glyph:@image-url("icons/plus.svg");primary:true;invoke=>{root.command("new");}}
             ScrollView {
                 x:0; y:90px;width:100%;height:366px;
                 VerticalLayout {spacing:12px;
@@ -176,7 +178,7 @@ export component Studio inherits Window {
                             Image{source:@image-url("icons/code.svg");width:22px;height:22px;colorize:#624ae0;}}
                         Label{x:82px;y:21px;height:24px;width:476px;text:addon.name; font-size:16px;font-weight:650;overflow:elide;}
                         Hint{x:82px;y:47px;height:23px;width:505px;text:addon.details;overflow:elide;}
-                        Button{x:594px;width:106px;title:"试一试";active:addon.enabled;invoke=>{root.command("reset");root.screen=false;root.page=0;root.prompt=addon.example;}}
+                        Button{x:594px;width:106px;title:(root.english ? "Try it" : "试一试");active:addon.enabled;invoke=>{root.command("reset");root.screen=false;root.page=0;root.prompt=addon.example;}}
                         Rectangle {x:740px;width:46px;height:26px;border-radius:15px;background:addon.enabled?#6750ea:#cacdd8;
                             Rectangle{x:addon.enabled?23px:3px;width:20px;height:20px;border-radius:11px;background:white;}
                             Hit{clicked=>{root.toggle(i);}}
@@ -187,46 +189,46 @@ export component Studio inherits Window {
         }
         if root.page==2: Rectangle {
             x:32px;y:94px;width:824px;height:480px;
-            Label{x:0;y:0;height:36px;text:"偏好设置";font-size:24px;font-weight:750;}
-            Button{x:698px;y:0;width:126px;height:35px;title:"组件目录";invoke=>{root.command("models");}}
+            Label{x:0;y:0;height:36px;text:(root.english ? "Settings" : "偏好设置");font-size:24px;font-weight:750;}
+            Button{x:698px;y:0;width:126px;height:35px;title:(root.english ? "Components" : "组件目录");invoke=>{root.command("models");}}
             Card{y:50px;width:100%;height:100px;
                 Rectangle{x:19px;width:44px;height:44px;border-radius:14px;background:#ebe8ff;
                     Image{width:22px;height:22px;source:@image-url("icons/mic.svg");colorize:#634ce2;}}
-                Label{x:78px;y:17px;height:28px;text:"语音唤醒";font-size:16px;font-weight:650;}
-                Hint{x:78px;y:49px;height:28px;text:"本机持续监听。普通指令直接执行，重要操作单独确认。";}
-                Field{x:492px;width:208px;height:42px;value<=>root.word;hint:"小羽小羽";}
+                Label{x:78px;y:17px;height:28px;text:(root.english ? "Wake phrase" : "语音唤醒");font-size:16px;font-weight:650;}
+                Hint{x:78px;y:49px;height:28px;text:(root.english ? "Always listens locally. Key actions need confirmation." : "本机持续监听。普通指令直接执行，重要操作单独确认。");}
+                Field{x:492px;width:208px;height:42px;value<=>root.word;hint:(root.english ? "Hello computer" : "小羽小羽");}
                 Rectangle{x:724px;width:58px;height:31px;border-radius:16px;background:root.wake-enabled?#6750ea:#cacdd8;
                     Rectangle{x:root.wake-enabled?30px:3px;width:25px;height:25px;border-radius:13px;background:white;}
                     Hit{clicked=>{root.wake-enabled=!root.wake-enabled;}}
                 }
             }
             if root.wayland: Card{y:162px;width:100%;height:88px;
-                Label{x:21px;y:14px;height:27px;text:"Wayland  ·  桌面控制";font-size:16px;font-weight:650;}
+                Label{x:21px;y:14px;height:27px;text:(root.english ? "Wayland  ·  Desktop control" : "Wayland  ·  桌面控制");font-size:16px;font-weight:650;}
                 Hint{x:21px;y:43px;height:26px;width:430px;overflow:elide;
-                    text:root.authorizing?"等待系统授权…":root.connected?(root.read-only?"系统已授权键盘与鼠标":"已共享单个显示器，可定位并点击"):root.gnome && root.native?"GNOME 按需临时连接，输入文字会使用剪贴板":"授权键鼠即可执行指令，屏幕定位需单独共享";}
-                if root.gnome && !root.connected: Button{x:447px;width:116px;title:root.native?"本机控制 ✓":"本机控制";active:!root.authorizing;invoke=>{root.native=!root.native;}}
-                Button{x:574px;width:106px;title:root.connected?"断开授权":"授权键鼠";active:!root.authorizing;invoke=>{root.command(root.connected?"disconnect":"grant");}}
-                Button{x:691px;width:111px;title:"共享屏幕";active:!root.authorizing && !root.connected;invoke=>{root.command("share");}}
+                    text:root.authorizing?(root.english ? "Waiting for permission…" : "等待系统授权…"):root.connected?(root.read-only?(root.english ? "Keyboard and mouse access granted" : "系统已授权键盘与鼠标"):(root.english ? "One display shared for precise clicks" : "已共享单个显示器，可定位并点击")):root.gnome && root.native?(root.english ? "GNOME connects on demand. Typing uses the clipboard." : "GNOME 按需临时连接，输入文字会使用剪贴板"):(root.english ? "Grant input access. Share a display for precise clicks." : "授权键鼠即可执行指令，屏幕定位需单独共享");}
+                if root.gnome && !root.connected: Button{x:447px;width:116px;title:root.native?(root.english ? "Native ✓" : "本机控制 ✓"):(root.english ? "Native" : "本机控制");active:!root.authorizing;invoke=>{root.native=!root.native;}}
+                Button{x:574px;width:106px;title:root.connected?(root.english ? "Disconnect" : "断开授权"):(root.english ? "Allow input" : "授权键鼠");active:!root.authorizing;invoke=>{root.command(root.connected?"disconnect":"grant");}}
+                Button{x:691px;width:111px;title:(root.english ? "Share screen" : "共享屏幕");active:!root.authorizing && !root.connected;invoke=>{root.command("share");}}
             }
             Card{y:root.wayland?262px:166px;width:100%;height:root.wayland?143px:230px;
-                Label{x:20px;y:14px;height:26px;text:"屏幕助手";font-weight:650;font-size:16px;}
-                Hint{x:113px;y:14px;height:26px;text:"只在点击发送后将画面和任务发给指定的视觉服务。";}
-                Label{x:20px;y:48px;height:40px;text:"接口";}
+                Label{x:20px;y:14px;height:26px;text:(root.english ? "Screen" : "屏幕助手");font-weight:650;font-size:16px;}
+                Hint{x:126px;y:14px;height:26px;text:(root.english ? "Only sends the screen and task when you press Send screen." : "只在点击发送后将画面和任务发给指定的视觉服务。");}
+                Label{x:20px;y:48px;height:40px;text:(root.english ? "URL" : "接口");}
                 Field{x:70px;y:48px;width:453px;height:40px;value<=>root.base;hint:"http://127.0.0.1:11434/v1";}
-                Label{x:545px;y:48px;height:40px;text:"模型";}
-                Field{x:592px;y:48px;width:210px;height:40px;value<=>root.model;hint:"视觉模型名称";}
-                Hint{x:20px;y:99px;height:27px;text:"密钥通过 VOXWING_API_KEY 和 VOXWING_API_BASE 环境变量配置。";}
+                Label{x:545px;y:48px;height:40px;text:(root.english ? "Model" : "模型");}
+                Field{x:592px;y:48px;width:210px;height:40px;value<=>root.model;hint:(root.english ? "Vision model" : "视觉模型名称");}
+                Hint{x:20px;y:99px;height:27px;text:(root.english ? "Set VOXWING_API_KEY and VOXWING_API_BASE before launch to use a key." : "密钥通过 VOXWING_API_KEY 和 VOXWING_API_BASE 环境变量配置。");}
             }
-            Button{x:0;y:425px;width:114px;title:"退出声羽";invoke=>{root.command("quit");}}
-            Button{x:698px;y:425px;width:126px;active:!root.authorizing;title:"保存设置";glyph:@image-url("icons/check.svg");primary:true;invoke=>{root.command("save");}}
+            Button{x:0;y:425px;width:114px;title:(root.english ? "Quit" : "退出声羽");invoke=>{root.command("quit");}}
+            Button{x:698px;y:425px;width:126px;active:!root.authorizing;title:(root.english ? "Save" : "保存设置");glyph:@image-url("icons/check.svg");primary:true;invoke=>{root.command("save");}}
         }
         if root.page==3: Card {
             x:32px;y:94px;width:824px;height:456px;
             Image{y:40px;width:80px;height:80px;source:@image-url("mark.svg");}
-            Label{y:134px;height:40px;font-weight:750;font-size:27px;text:"声羽  Voxwing";}
-            Hint{y:180px;height:20px;text:"版本 0.3.0     /     Rust · Zipformer · ONNX Runtime";}
-            Label{y:228px;height:26px;text:"一次唤醒，连续说出指令。说「停下」结束。";}
-            Hint{y:258px;height:24px;text:"请在确认前检查目标窗口、操作内容和截图发送地址。";}
+            Label{y:134px;height:40px;font-weight:750;font-size:27px;text:(root.english ? "Voxwing" : "声羽  Voxwing");}
+            Hint{y:180px;height:20px;text:(root.english ? "Version 0.4.0     /     Rust · Zipformer · ONNX Runtime" : "版本 0.4.0     /     Rust · Zipformer · ONNX Runtime");}
+            Label{y:228px;height:26px;text:(root.english ? "Wake once, keep talking. Say “stop” to finish." : "一次唤醒，连续说出指令。说「停下」结束。");}
+            Hint{y:258px;height:24px;text:(root.english ? "Check the target, action and screenshot destination before confirming." : "请在确认前检查目标窗口、操作内容和截图发送地址。");}
             Rectangle {x:180px; y:305px; height:1px; width:464px;background:#e6e7f0;}
             AboutSlint {y:322px;width:240px;height:115px;}
         }
@@ -234,6 +236,6 @@ export component Studio inherits Window {
         Rectangle{x:34px;y:598px;width:7px;height:7px;border-radius:4px;background:root.ready?#21b18e:#eda73b;}
         Hint{x:49px;y:585px;height:32px;width:548px;text:root.note!=""?root.note:root.status;overflow:elide;font-size:12px;}
         Hint{x:615px;y:585px;height:32px;width:239px;horizontal-alignment:right;font-size:12px;
-            text:root.screen && root.page==0 ? (root.read-only?"屏幕答疑  ·  手动操作":"截图需确认  ·  逐步执行") : root.armed ? "麦克风开启  ·  本地唤醒" : "本地处理  ·  按需加载";}
+            text:root.screen && root.page==0 ? (root.read-only?(root.english ? "Screen assistance · Manual" : "屏幕答疑  ·  手动操作"):(root.english ? "Review each screenshot and step" : "截图需确认  ·  逐步执行")) : root.armed ? (root.english ? "Mic on  ·  Local wake" : "麦克风开启  ·  本地唤醒") : (root.english ? "Local processing  ·  On demand" : "本地处理  ·  按需加载");}
     }
 }

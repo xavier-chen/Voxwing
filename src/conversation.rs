@@ -11,7 +11,7 @@ use std::{
 use voxwing_core::{
     Action, Plan,
     control::{self, Risk},
-    local,
+    english, local,
     plugins::Plugin,
 };
 
@@ -29,6 +29,7 @@ struct Pending {
 }
 #[derive(Default)]
 pub struct Conversation {
+    english: bool,
     pending: Option<Pending>,
     #[cfg(target_os = "linux")]
     choices: Vec<Target>,
@@ -52,7 +53,7 @@ pub fn notify(msg: &str) {
             .replace('>', "&gt;");
         thread::spawn(move || {
             let _ = std::process::Command::new("notify-send")
-                .args(["-a", "声羽", "-t", "12000", "--", "声羽", &text])
+                .args(["-a", "Voxwing", "-t", "12000", "--", "Voxwing", &text])
                 .status();
         });
     }
@@ -69,16 +70,21 @@ fn check(cancel: &AtomicBool) -> Result<()> {
 
 #[cfg(target_os = "linux")]
 fn application(t: &str) -> Option<&'static str> {
+    let lower = t.to_ascii_lowercase();
+    let t = lower.as_str();
     let name = t
         .strip_prefix("打开")
+        .or_else(|| english::after(t, "open the"))
+        .or_else(|| english::after(t, "open"))
+        .or_else(|| english::after(t, "launch"))
         .or_else(|| t.strip_prefix("启动"))?
         .trim();
     Some(match name {
-        "计算器" => "org.gnome.Calculator.desktop",
-        "日历" => "org.gnome.Calendar.desktop",
-        "文件管理器" | "文件夹" => "org.gnome.Nautilus.desktop",
-        "系统设置" => "org.gnome.Settings.desktop",
-        "文本编辑器" => "org.gnome.TextEditor.desktop",
+        "计算器" | "calculator" => "org.gnome.Calculator.desktop",
+        "日历" | "calendar" => "org.gnome.Calendar.desktop",
+        "文件管理器" | "文件夹" | "files" | "file manager" => "org.gnome.Nautilus.desktop",
+        "系统设置" | "system settings" => "org.gnome.Settings.desktop",
+        "文本编辑器" | "text editor" => "org.gnome.TextEditor.desktop",
         "微信" => "wechat.desktop",
         _ => return None,
     })
@@ -134,6 +140,12 @@ fn context(_: &AtomicBool) -> Result<u64> {
 }
 
 impl Conversation {
+    pub fn new(english: bool) -> Self {
+        Self {
+            english,
+            ..Self::default()
+        }
+    }
     pub fn handle(
         &mut self,
         raw: &str,
@@ -148,21 +160,35 @@ impl Conversation {
             self.pending = None;
             return Ok(Feedback::Quiet);
         }
-        if t.starts_with("确认") {
+        if t.starts_with("确认")
+            || english::after(t, "confirm").is_some()
+            || t.eq_ignore_ascii_case("confirm")
+        {
             let Some(p) = self.pending.take() else {
                 return Ok(Feedback::Quiet);
             };
             ensure!(
                 received >= p.time
                     && p.time.elapsed() < Duration::from_secs(15)
-                    && p.risk.accepts(raw.trim().trim_end_matches(['。', '！'])),
+                    && p.risk
+                        .accepts(raw.trim().trim_end_matches(['。', '！', '.', '!'])),
                 "确认口令不匹配或已过期，已取消"
             );
             ensure!(context(cancel)? == p.context, "目标已改变，已取消");
             return self.execute(p.step, desktop, cancel);
         }
         self.pending = None;
+        let lc = t.to_ascii_lowercase();
+        let negated = lc.split_whitespace().any(|w| {
+            matches!(
+                w,
+                "not" | "don't" | "never" | "dont" | "cannot" | "can't" | "without" | "except"
+            )
+        });
         if !voxwing_core::valid_text(t, 200)
+            || (negated
+                && english::after(t, "type").is_none()
+                && english::after(t, "search").is_none())
             || t.contains("不要")
             || t.starts_with('别')
             || t.starts_with("不用")
@@ -203,8 +229,14 @@ impl Conversation {
                 cancel,
             );
         }
-        if matches!(t, "回到搜索结果" | "刚才的搜索" | "打开刚才的搜索结果")
-            && let Some(url) = self.last_search.clone()
+        if matches!(
+            lc.as_str(),
+            "回到搜索结果"
+                | "刚才的搜索"
+                | "打开刚才的搜索结果"
+                | "back to results"
+                | "back to search results"
+        ) && let Some(url) = self.last_search.clone()
         {
             return self.review(
                 Step::Local(Plan::new("浏览器", vec![Action::Open { url }])?),
@@ -276,39 +308,40 @@ impl Conversation {
         }
         #[cfg(target_os = "linux")]
         {
-            if t.starts_with("打开")
-                && (t.ends_with("网站") || t.ends_with("网页") || t.contains("://"))
+            if (t.starts_with("打开") && (t.ends_with("网站") || t.ends_with("网页")))
+                || t.contains("://")
             {
                 bail!("不认识这个网址，请说站点名称或搜索词")
             }
             let phrase = control::select_phrase(t);
             let ordinal = control::ordinal(t);
-            let implicit = [
-                "我想",
-                "我要",
-                "放首",
-                "听首",
-                "找一下",
-                "看看",
-                "帮忙",
-                "播放",
-                "切换",
-                "能不能",
-                "帮我",
-                "给我",
-                "放个",
-                "听歌",
-                "继续播放",
-                "播放音乐",
-                "来首",
-                "看一下",
-                "发给",
-                "发送",
-                "删除",
-                "支付",
-            ]
-            .iter()
-            .any(|p| t.starts_with(p));
+            let implicit = english::implicit(t)
+                || [
+                    "我想",
+                    "我要",
+                    "放首",
+                    "听首",
+                    "找一下",
+                    "看看",
+                    "帮忙",
+                    "播放",
+                    "切换",
+                    "能不能",
+                    "帮我",
+                    "给我",
+                    "放个",
+                    "听歌",
+                    "继续播放",
+                    "播放音乐",
+                    "来首",
+                    "看一下",
+                    "发给",
+                    "发送",
+                    "删除",
+                    "支付",
+                ]
+                .iter()
+                .any(|p| t.starts_with(p));
             if phrase.is_none() && !implicit && ordinal.is_none() {
                 return Ok(Feedback::Quiet);
             }
@@ -329,7 +362,10 @@ impl Conversation {
                     .copied()
                     .filter(|a| a.headline)
                     .collect::<Vec<_>>();
-                if self.last_search.is_some() || t.contains("结果") {
+                if self.last_search.is_some()
+                    || t.contains("结果")
+                    || t.to_ascii_lowercase().contains("result")
+                {
                     ensure!(!headlines.is_empty(), "无法确定搜索结果的顺序，请说出标题");
                 }
                 let pick = if !headlines.is_empty() {
@@ -352,13 +388,23 @@ impl Conversation {
                 .cloned()
                 .collect::<Vec<_>>();
             if found.is_empty()
-                && matches!(term.as_str(), "搜索框" | "搜索栏" | "输入框" | "搜索输入框")
+                && matches!(
+                    term.as_str(),
+                    "搜索框"
+                        | "搜索栏"
+                        | "输入框"
+                        | "搜索输入框"
+                        | "search field"
+                        | "search box"
+                        | "search bar"
+                        | "input field"
+                )
             {
                 found = targets
                     .iter()
                     .filter(|x| {
                         x.input
-                            && (term == "输入框"
+                            && (matches!(term.as_str(), "输入框" | "input field")
                                 || x.label.contains("搜")
                                 || x.label.to_ascii_lowercase().contains("search"))
                     })
@@ -396,7 +442,14 @@ impl Conversation {
                     }
                 }
                 let Some(i) = crate::decision::select(t, &list, cancel)? else {
-                    return Ok(Feedback::Ask("没找到对应控件，请说出更具体的名称".into()));
+                    return Ok(Feedback::Ask(
+                        if self.english {
+                            "No matching control. Try its exact name."
+                        } else {
+                            "没找到对应控件，请说出更具体的名称"
+                        }
+                        .into(),
+                    ));
                 };
 
                 found = targets
@@ -416,6 +469,11 @@ impl Conversation {
                     .collect::<Vec<_>>()
                     .join("，");
                 self.choices = found;
+                if self.english {
+                    return Ok(Feedback::Ask(format!(
+                        "Which one? {options}. Say “the first one” or another number."
+                    )));
+                }
                 return Ok(Feedback::Ask(format!(
                     "要点哪一个？{options}。请说「第一个」等。"
                 )));
@@ -467,7 +525,10 @@ impl Conversation {
                                     risk = Some(r);
                                 } else if matches!(a,Action::Key{key} if key=="enter"||key=="space")
                                     && !v.targets.iter().any(|t| {
-                                        t.focused && (t.link() || t.label.contains("搜索"))
+                                        t.focused
+                                            && (t.link()
+                                                || t.label.contains("搜索")
+                                                || t.label.to_ascii_lowercase().contains("search"))
                                     })
                                 {
                                     risk = Some(Risk::Submit)
@@ -488,7 +549,7 @@ impl Conversation {
                         _ => {}
                     }
                 }
-                (risk, plan.summary())
+                (risk, plan.display(self.english))
             }
         };
         if let Some(risk) = risk {
@@ -500,6 +561,13 @@ impl Conversation {
                 time: Instant::now(),
                 context: ctx,
             });
+            if self.english {
+                let title = label.chars().take(100).collect::<String>();
+                return Ok(Feedback::Confirm(format!(
+                    "“{title}” needs confirmation. Say “{}” or “cancel that” within 15 seconds.",
+                    risk.english_confirmation()
+                )));
+            }
             return Ok(Feedback::Confirm(format!(
                 "「{}」需要单独确认。15 秒内说「确认{}」或「取消」",
                 label.chars().take(100).collect::<String>(),
@@ -596,4 +664,9 @@ fn only_known_launchers() {
     );
     assert_eq!(application("打开计算器 --help"), None);
     assert_eq!(application("打开终端"), None);
+    assert_eq!(
+        application("Open the calculator"),
+        application("打开计算器")
+    );
+    assert_eq!(application("open calculator --help"), None);
 }

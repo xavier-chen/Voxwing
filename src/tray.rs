@@ -29,13 +29,13 @@ pub fn hotkeys() -> Option<GlobalHotKeyManager> {
 }
 
 const MENU: [(&str, &str); 7] = [
-    ("open", "声羽 · 工作台"),
-    ("voice", "开始或结束录音"),
-    ("preferences", "唤醒词与桌面控制"),
-    ("disable-wake", "关闭语音唤醒"),
-    ("plugins", "我的插件"),
-    ("cancel", "停止任务"),
-    ("quit", "退出声羽"),
+    ("open", "声羽 · 工作台  ·  Voxwing"),
+    ("voice", "开始或结束录音  ·  Record / stop"),
+    ("preferences", "唤醒词与桌面控制  ·  Settings"),
+    ("disable-wake", "关闭语音唤醒  ·  Disable wake"),
+    ("plugins", "我的插件  ·  Plugins"),
+    ("cancel", "停止任务  ·  Cancel"),
+    ("quit", "退出声羽  ·  Quit"),
 ];
 
 pub fn icon() -> Vec<u8> {

@@ -1,4 +1,4 @@
-//! Streaming Mandarin recognizer. No GUI, IPC, microphone or network needed for PCM.
+//! Streaming Mandarin and English recognizer. No GUI, IPC, microphone or network needed for PCM.
 use anyhow::{Context, Result, ensure};
 use kaldi_fbank::{FbankOptions, OnlineFbank};
 use ort::{
@@ -10,8 +10,44 @@ use std::path::Path;
 pub mod audio;
 pub mod wake;
 pub const RATE: u32 = 16_000;
-const WINDOW: i32 = 77;
-const STRIDE: i32 = 64;
+mod transducer;
+
+enum Decoder {
+    Mandarin(Ctc),
+    English(Box<transducer::Transducer>),
+}
+impl Decoder {
+    fn len(&self) -> usize {
+        match self {
+            Self::Mandarin(c) => c.bytes.len(),
+            Self::English(e) => e.text().len(),
+        }
+    }
+    fn text(&self) -> String {
+        match self {
+            Self::Mandarin(c) => c.text(),
+            Self::English(e) => e.text().to_owned(),
+        }
+    }
+    fn reset(&mut self) -> Result<()> {
+        match self {
+            Self::Mandarin(c) => {
+                c.previous = 0;
+                c.bytes.clear();
+                Ok(())
+            }
+            Self::English(e) => e.reset(),
+        }
+    }
+}
+fn session(path: &Path) -> Result<Session> {
+    Ok(Session::builder()?
+        .with_intra_threads(2)?
+        .with_inter_threads(1)?
+        .with_intra_op_spinning(false)?
+        .with_inter_op_spinning(false)?
+        .commit_from_file(path)?)
+}
 const BINS: usize = 80;
 
 pub struct Recognizer {
@@ -19,7 +55,9 @@ pub struct Recognizer {
     states: Vec<DynValue>,
     fbank: OnlineFbank,
     offset: i32,
-    decoder: Ctc,
+    decoder: Decoder,
+    window: i32,
+    stride: i32,
 }
 
 impl Recognizer {
@@ -30,24 +68,38 @@ impl Recognizer {
             .context("找不到 ONNX Runtime 动态库")?;
         let tokens =
             std::fs::read_to_string(directory.join("tokens.txt")).context("缺少 tokens.txt")?;
-        let decoder = Ctc::new(&tokens)?;
         ort::init_from(runtime.to_string_lossy()).commit()?;
-        let graph = Session::builder()?
-            .with_intra_threads(2)?
-            .with_inter_threads(1)?
-            .with_intra_op_spinning(false)?
-            .with_inter_op_spinning(false)?
-            .commit_from_file(directory.join("model.int8.onnx"))?;
+        let english = directory.join("encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx");
+        let (model, decoder, window, stride, width, output) = if english.is_file() {
+            (
+                english,
+                Decoder::English(Box::new(transducer::Transducer::open(directory, &tokens)?)),
+                45,
+                32,
+                99,
+                "encoder_out",
+            )
+        } else {
+            (
+                directory.join("model.int8.onnx"),
+                Decoder::Mandarin(Ctc::new(&tokens)?),
+                77,
+                64,
+                75,
+                "log_probs",
+            )
+        };
+        let graph = session(&model)?;
         ensure!(
-            graph.inputs.len() == 75
-                && graph.outputs.len() == 75
+            graph.inputs.len() == width
+                && graph.outputs.len() == width
                 && graph.inputs[0].name == "x"
-                && graph.outputs[0].name == "log_probs"
+                && graph.outputs[0].name == output
                 && graph.inputs[0]
                     .input_type
                     .tensor_shape()
-                    .is_some_and(|s| s[..] == [-1, 77, 80]),
-            "需要 Zipformer Small CTC 中文 2025-04-01 模型"
+                    .is_some_and(|s| s[..] == [-1, i64::from(window), 80]),
+            "Unsupported Zipformer graph. Use the bundled English or Mandarin model."
         );
         Ok(Self {
             states: Self::new_states(&graph)?,
@@ -55,6 +107,8 @@ impl Recognizer {
             fbank: Self::features(),
             offset: 0,
             decoder,
+            window,
+            stride,
         })
     }
     fn new_states(graph: &Session) -> Result<Vec<DynValue>> {
@@ -102,21 +156,20 @@ impl Recognizer {
         self.states = Self::new_states(&self.graph)?;
         self.offset = 0;
         self.fbank = Self::features();
-        self.decoder.previous = 0;
-        self.decoder.bytes.clear();
+        self.decoder.reset()?;
         Ok(text)
     }
 
     /// Normalized 16 kHz mono PCM. Only returns a partial when decoding advanced.
     pub fn push(&mut self, pcm: &[f32]) -> Result<Option<String>> {
-        let before = self.decoder.bytes.len();
+        let before = self.decoder.len();
         for chunk in pcm.chunks(4096) {
             self.fbank.accept_waveform(RATE as f32, chunk);
-            while self.offset + WINDOW <= self.fbank.num_frames_ready() {
+            while self.offset + self.window <= self.fbank.num_frames_ready() {
                 self.step()?;
             }
         }
-        Ok((before != self.decoder.bytes.len()).then(|| self.decoder.text()))
+        Ok((before != self.decoder.len()).then(|| self.decoder.text()))
     }
 
     pub fn finish(mut self) -> Result<String> {
@@ -125,29 +178,34 @@ impl Recognizer {
     }
 
     fn step(&mut self) -> Result<()> {
-        let mut data = Vec::with_capacity(WINDOW as usize * BINS);
-        for i in self.offset..self.offset + WINDOW {
+        let mut data = Vec::with_capacity(self.window as usize * BINS);
+        for i in self.offset..self.offset + self.window {
             data.extend_from_slice(self.fbank.get_frame(i));
         }
-        let x = Tensor::from_array(([1, WINDOW as usize, BINS], data))?;
+        let x = Tensor::from_array(([1, self.window as usize, BINS], data))?;
         let mut inputs = Vec::with_capacity(1 + self.states.len());
         inputs.push(SessionInputValue::from(x));
         inputs.extend(self.states.iter().map(SessionInputValue::from));
         let outputs = self.graph.run(inputs.as_slice())?;
         let (shape, logits) = outputs[0].try_extract_tensor::<f32>()?;
-        let vocabulary = self.decoder.vocab.len();
-        ensure!(shape.last() == Some(&(vocabulary as i64)), "词表大小不匹配");
-        for frame in logits.chunks_exact(vocabulary) {
-            let (id, _) = frame
-                .iter()
-                .enumerate()
-                .max_by(|a, b| a.1.total_cmp(b.1))
-                .unwrap();
-            self.decoder.accept(id);
+        match &mut self.decoder {
+            Decoder::English(e) => e.accept(logits)?,
+            Decoder::Mandarin(c) => {
+                let vocabulary = c.vocab.len();
+                ensure!(shape.last() == Some(&(vocabulary as i64)), "词表大小不匹配");
+                for frame in logits.chunks_exact(vocabulary) {
+                    let (id, _) = frame
+                        .iter()
+                        .enumerate()
+                        .max_by(|a, b| a.1.total_cmp(b.1))
+                        .unwrap();
+                    c.accept(id);
+                }
+            }
         }
         self.states = outputs.into_iter().skip(1).map(|(_, v)| v).collect();
-        self.offset += STRIDE;
-        self.fbank.pop(STRIDE);
+        self.offset += self.stride;
+        self.fbank.pop(self.stride);
         Ok(())
     }
 }

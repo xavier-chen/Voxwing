@@ -5,17 +5,46 @@ use std::{env, path::Path};
 use voxwing_voice::{Recognizer, audio::Mono};
 
 fn main() -> Result<()> {
-    let Some(input) = env::args_os().nth(1) else {
+    let mut args = env::args_os().skip(1).collect::<Vec<_>>();
+    let mut lang = env::var("VOXWING_LANG").unwrap_or_else(|_| "zh".into());
+    if let Some(i) = args.iter().position(|v| v == "--lang") {
+        args.remove(i);
+        ensure!(i < args.len(), "--lang requires en or zh");
+        lang = args
+            .remove(i)
+            .into_string()
+            .map_err(|_| anyhow::anyhow!("Expected en or zh"))?;
+    }
+    ensure!(
+        matches!(lang.as_str(), "zh" | "en"),
+        "Expected --lang en or --lang zh"
+    );
+    let Some(input) = args.first() else {
         println!(
-            "voxwing-voice <file.wav | --mic | --pcm> [--stream]\nVOXWING_MODEL = directory with model.int8.onnx & tokens.txt\nVOXWING_ORT = path to ONNX Runtime library"
+            "voxwing-voice [--lang en|zh] <file.wav | --mic | --pcm> [--stream]\nvoxwing-voice [--lang en|zh] --wake <phrase> | --wake-file <phrase> <file.wav>\nVOXWING_MODEL = directory with the selected ONNX model and tokens.txt\nVOXWING_ORT = path to ONNX Runtime library"
         );
         return Ok(());
     };
-    let model = components::model();
+    let model = components::model(&lang);
     let library = components::library();
+    let has_english = model
+        .join("encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx")
+        .is_file();
+    ensure!(
+        (lang == "en") == has_english && (has_english || model.join("model.int8.onnx").is_file()),
+        "Missing or mismatched {lang} model. Check the models folder or VOXWING_MODEL."
+    );
+
     if input == "--wake" || input == "--wake-file" {
-        let word = env::args().nth(2).context("请提供唤醒词")?;
-        let mut listener = voxwing_voice::wake::Listener::new(&word, library, model)?;
+        let word = args
+            .get(1)
+            .and_then(|s| s.to_str())
+            .context("请提供唤醒词")?;
+        ensure!(
+            word.is_ascii() == (lang == "en"),
+            "Wake language mismatch. Select --lang en or --lang zh."
+        );
+        let mut listener = voxwing_voice::wake::Listener::new(word, library, model)?;
         let (_control, inbox) = std::sync::mpsc::channel::<String>();
         let mut feed = |pcm: &[f32]| {
             for event in inbox.try_iter() {
@@ -29,7 +58,7 @@ fn main() -> Result<()> {
             listener.push(pcm, |s| println!("{s}"))
         };
         if input == "--wake-file" {
-            let file = env::args_os().nth(3).context("缺少录音")?;
+            let file = args.get(2).context("缺少录音")?;
             wav(file.as_ref(), &mut feed)?;
             return feed(&[0.; 16000]);
         }
@@ -41,7 +70,7 @@ fn main() -> Result<()> {
     // Start the microphone before loading the graph so that cold starts
     // do not discard the beginning of the command.
     let mut engine: Option<Recognizer> = None;
-    let stream = env::args_os().skip(2).any(|s| s == "--stream");
+    let stream = args.iter().skip(1).any(|s| s == "--stream");
     let mut accept = |pcm: &[f32]| -> Result<()> {
         if pcm.is_empty() {
             return Ok(());

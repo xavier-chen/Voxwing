@@ -9,6 +9,7 @@ mod conversation;
 mod decision;
 mod desktop;
 mod host;
+mod messages;
 #[cfg(target_os = "linux")]
 mod portal;
 mod screen;
@@ -61,6 +62,7 @@ fn deliver(ticket: &Ticket, f: impl FnOnce(&App) + Send + 'static) {
 struct App {
     ui: Studio,
     has_tray: bool,
+    shortcut: &'static str,
     settings: RefCell<Settings>,
     pending: RefCell<Option<(Plan, Option<Frame>)>>,
     history: RefCell<Vec<String>>,
@@ -73,6 +75,10 @@ struct App {
 }
 
 impl App {
+    fn tr<'a>(&self, key: &'a str) -> &'a str {
+        messages::text(self.ui.get_english(), key)
+    }
+
     fn show(&self) {
         if self.ui.get_waves().size().width == 0 {
             self.ui.set_waves(art::waves());
@@ -89,7 +95,8 @@ impl App {
         let state = self.settings.borrow();
         let ui = &self.ui;
         ui.set_base(state.base.clone().into());
-        ui.set_word(state.word.clone().into());
+        ui.set_english(state.english);
+        ui.set_word(state.wake_word().into());
         ui.set_wake_enabled(state.wake_enabled);
         ui.set_native(state.native);
         ui.set_wayland(desktop::wayland());
@@ -108,14 +115,19 @@ impl App {
             .plugins
             .iter()
             .map(|p| Addon {
-                name: format!("{}     /     触发词「{}」", p.meta.name, p.meta.trigger).into(),
+                name: if state.english {
+                    format!("{}  /  “{}”", p.meta.name, p.meta.trigger)
+                } else {
+                    format!("{}     /     触发词「{}」", p.meta.name, p.meta.trigger)
+                }
+                .into(),
                 details: format!("{}  /  {}", p.meta.about, p.meta.permissions.join(", ")).into(),
                 enabled: p.enabled,
                 example: format!("{} ", p.meta.trigger).into(),
             })
             .collect::<Vec<_>>();
         ui.set_addons(Rc::new(VecModel::from(items)).into());
-        ui.set_ready(settings::ready());
+        ui.set_ready(settings::ready(state.lang()));
         let speech = if ui.get_ready() {
             "本地语音就绪"
         } else {
@@ -126,11 +138,12 @@ impl App {
         } else {
             "未检测到托盘，关闭即退出"
         };
-        ui.set_status(format!("{speech}    ·    {tray}").into());
+        ui.set_status(format!("{}    ·    {}", self.tr(speech), self.tr(tray)).into());
+        ui.set_shortcut(self.tr(self.shortcut).into());
     }
     fn inform(&self, title: &str, details: impl ToString) {
-        self.ui.set_message(title.into());
-        self.ui.set_details(details.to_string().into());
+        self.ui.set_message(self.tr(title).into());
+        self.ui.set_details(self.tr(&details.to_string()).into());
     }
     fn stop(&self) {
         self.work.borrow().store(true, Ordering::Release);
@@ -165,24 +178,34 @@ impl App {
         if self.ui.get_page() == 0 {
             self.inform("未执行", format!("{e:#}"));
         } else {
-            self.ui.set_note(e.to_string().into());
+            self.ui.set_note(self.tr(&e.to_string()).into());
         }
         self.show();
     }
     fn preview(&self, plan: Plan, frame: Option<Frame>) {
         self.clear();
         if plan.answer() {
-            self.inform(&plan.source, plan.summary());
+            self.inform(&plan.source, plan.display(self.ui.get_english()));
             return;
         }
         self.inform(
-            &format!("{}   ·   确认后在前一个窗口执行", plan.source),
-            plan.summary(),
+            &if self.ui.get_english() {
+                format!(
+                    "{} · Run in the previous window after confirmation",
+                    self.tr(&plan.source)
+                )
+            } else {
+                format!("{}   ·   确认后在前一个窗口执行", plan.source)
+            },
+            plan.display(self.ui.get_english()),
         );
         if !self.desktop.borrow().available()
             && !matches!(plan.actions(), [voxwing_core::Action::Open { .. }])
         {
-            self.inform("Wayland  ·  请在设置开启键鼠控制", plan.summary());
+            self.inform(
+                "Wayland  ·  请在设置开启键鼠控制",
+                plan.display(self.ui.get_english()),
+            );
             return;
         }
         if let (Some(frame), [voxwing_core::Action::Click { x, y }]) = (&frame, plan.actions()) {
@@ -266,7 +289,7 @@ impl App {
                     Ok(()) => {
                         if frame.is_some() {
                             let mut h = app.history.borrow_mut();
-                            h.push(plan.summary());
+                            h.push(plan.display(app.ui.get_english()));
                             let more = h.len() < 8;
                             app.ui.set_can_continue(more);
                             app.inform(
@@ -278,7 +301,7 @@ impl App {
                                 },
                             );
                         } else {
-                            app.inform("操作已发出", plan.summary());
+                            app.inform("操作已发出", plan.display(app.ui.get_english()));
                         }
                         app.show();
                     }
@@ -302,13 +325,13 @@ impl App {
         self.ui.set_page(0);
         self.show();
         ensure!(
-            settings::ready(),
+            settings::ready(self.settings.borrow().lang()),
             "未找到语音引擎、动态库或中文模型。请在设置中检查组件目录。"
         );
         let ticket = self.begin();
         self.ui.set_prompt("".into());
         self.ui.set_listening(true);
-        self.ui.set_heard("正在打开麦克风…".into());
+        self.ui.set_heard(self.tr("正在打开麦克风…").into());
         self.inform(
             "麦克风  ·  最长 20 秒",
             "音频仅在本机处理。点击麦克风结束录音，点击停止丢弃录音。",
@@ -321,7 +344,7 @@ impl App {
             cmd.creation_flags(0x08000000);
         }
         let mut child = cmd
-            .args(["--mic", "--stream"])
+            .args(["--lang", self.settings.borrow().lang(), "--mic", "--stream"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -360,11 +383,18 @@ impl App {
                     .is_some_and(|s| s.success());
                 app.clear();
                 if let Err(e) = app.arm() {
-                    app.ui.set_note(e.to_string().into());
+                    app.ui.set_note(app.tr(&e.to_string()).into());
                 }
                 app.ui.set_prompt(text.clone().into());
                 if !ok {
-                    app.inform("无法录音", format!("请检查麦克风权限与语音组件。{error}"));
+                    app.inform(
+                        "无法录音",
+                        if app.ui.get_english() {
+                            format!("Check microphone permissions and voice components. {error}")
+                        } else {
+                            format!("请检查麦克风权限与语音组件。{error}")
+                        },
+                    );
                 } else if text.is_empty() {
                     app.inform("没有听清", "请靠近麦克风再试一次。");
                 } else if app.ui.get_screen() {
@@ -384,7 +414,7 @@ impl App {
     fn handle(&self, id: &str) -> Result<()> {
         let ui = &self.ui;
         match id {
-            "copied" => ui.set_note("已请求复制文字，请在目标窗口粘贴".into()),
+            "copied" => ui.set_note(self.tr("已请求复制文字，请在目标窗口粘贴").into()),
             "quit" | "shutdown" => {
                 self.disarm();
                 self.stop();
@@ -426,7 +456,35 @@ impl App {
                 }
                 self.show();
             }
+            "language" => {
+                self.end_session();
+                if ui.get_page() != 2 {
+                    self.clear();
+                    self.sync();
+                    ui.set_page(2);
+                }
+                let en = !ui.get_english();
+                ui.set_english(en);
+                let state = self.settings.borrow();
+                ui.set_word(
+                    if en {
+                        state.english_word.clone()
+                    } else {
+                        state.word.clone()
+                    }
+                    .into(),
+                );
+                ui.set_note(
+                    if en {
+                        "Save to switch the interface and voice recognition to English."
+                    } else {
+                        "保存后切换为中文界面和普通话识别。"
+                    }
+                    .into(),
+                );
+            }
             "tab" => {
+                self.end_session();
                 self.clear();
                 self.sync();
             }
@@ -450,7 +508,7 @@ impl App {
                 s.save(&base, &model)?;
                 drop(s);
                 self.sync();
-                ui.set_note("语音唤醒已关闭".into());
+                ui.set_note(self.tr("语音唤醒已关闭").into());
             }
             #[cfg(target_os = "linux")]
             "grant" | "share" => self.request_remote(id == "share"),
@@ -475,10 +533,17 @@ impl App {
                 let mut settings = self.settings.borrow_mut();
                 let message = if id == "new" {
                     let file = settings.scaffold()?;
-                    format!(
-                        "已创建 {}，编辑后刷新并启用",
-                        file.file_name().unwrap().to_string_lossy()
-                    )
+                    if ui.get_english() {
+                        format!(
+                            "Created {}. Edit, refresh and enable it.",
+                            file.file_name().unwrap().to_string_lossy()
+                        )
+                    } else {
+                        format!(
+                            "已创建 {}，编辑后刷新并启用",
+                            file.file_name().unwrap().to_string_lossy()
+                        )
+                    }
                 } else {
                     "插件列表已刷新".to_string()
                 };
@@ -488,7 +553,7 @@ impl App {
                 }
                 drop(settings);
                 self.sync();
-                ui.set_note(message.into());
+                ui.set_note(self.tr(&message).into());
             }
             _ => {}
         }
@@ -582,7 +647,7 @@ fn init_panel(has_tray: bool, hotkey: bool) -> Result<()> {
     } else {
         "或按  Ctrl  +  Alt  +  Space"
     };
-    ui.set_shortcut(shortcut.into());
+
     ui.on_command(|id| with_app(|app| app.command(id.as_str())));
     ui.on_toggle(|i| {
         with_app(|app| {
@@ -591,7 +656,7 @@ fn init_panel(has_tray: bool, hotkey: bool) -> Result<()> {
                 app.fail(e);
             } else {
                 app.sync();
-                app.ui.set_note("插件偏好已保存".into());
+                app.ui.set_note(app.tr("插件偏好已保存").into());
             }
         })
     });
@@ -602,6 +667,7 @@ fn init_panel(has_tray: bool, hotkey: bool) -> Result<()> {
     let app = App {
         ui,
         has_tray,
+        shortcut,
         settings: RefCell::new(state),
         pending: RefCell::default(),
         history: RefCell::default(),

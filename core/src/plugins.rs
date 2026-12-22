@@ -49,12 +49,18 @@ impl Plugin {
             code,
         })
     }
+    pub fn argument<'a>(&self, request: &'a str) -> Option<&'a str> {
+        let trigger = &self.meta.trigger;
+        if !trigger.is_ascii() {
+            return request.strip_prefix(trigger);
+        }
+        let (head, tail) = request.split_at_checked(trigger.len())?;
+        (head.eq_ignore_ascii_case(trigger) && (tail.is_empty() || tail.starts_with(' ')))
+            .then_some(tail)
+    }
     pub fn plan(&self, request: &str) -> Result<Plan> {
         ensure!(self.enabled, "该插件未启用");
-        let arg = request
-            .strip_prefix(&self.meta.trigger)
-            .context("插件触发词不匹配")?
-            .trim();
+        let arg = self.argument(request).context("插件触发词不匹配")?.trim();
         let mut e = Engine::new();
         e.set_max_operations(12_000)
             .set_max_expr_depths(24)
@@ -184,6 +190,13 @@ mod tests {
         ] {
             assert!(plan(body).is_err());
         }
+    }
+    #[test]
+    fn english_plugin_word_boundary() {
+        let meta = r#"// {"name":"Greeting","trigger":"Say Hello","about":"demo","permissions":["answer"]}"#;
+        let p = Plugin::parse("en", format!("{meta}\n[answer(arg)]"), true).unwrap();
+        assert_eq!(p.plan("say hello Alice").unwrap().summary(), "Alice");
+        assert!(p.plan("say helloworld").is_err());
     }
     #[test]
     fn shipped_recipes() {

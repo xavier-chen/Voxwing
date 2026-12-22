@@ -12,28 +12,46 @@
 
 说一句「小羽小羽，打开网页」，就可以接着说「搜索西湖骑行路线」「向下滚动」。声羽在托盘里运行，执行普通语音指令时工作台保持隐藏。
 
-声羽使用 Rust 开发。Linux 版内置 Zipformer 普通话识别和 Laya Multilingual INT8 决策模型。在应用公开了相应控件时，说「我想听歌」，声羽可以根据意图找到「播放音乐」并点击。
+声羽使用 Rust 开发。Linux 版内置英语和普通话两套 Zipformer 语音模型，以及 Laya Multilingual INT8 决策模型。在应用公开了相应控件时，说「我想听歌」，声羽可以根据意图找到「播放音乐」并点击。
 
-> [45 秒产品短片](https://xavier-chen.github.io/Voxwing/) 用动画演示 Linux 版功能，配英文旁白和中英文字幕。片中的英文指令是普通话口令的译文。[下载 MP4](https://github.com/xavier-chen/Voxwing/releases/download/v0.3.0/Voxwing-EN-45s-1080p.mp4) · [中文字幕](https://github.com/xavier-chen/Voxwing/releases/download/v0.3.0/Voxwing-zh-CN-45s.srt) · [英文字幕](https://github.com/xavier-chen/Voxwing/releases/download/v0.3.0/Voxwing-EN-45s-1080p.srt)
+> [45 秒产品短片](https://xavier-chen.github.io/Voxwing/) 用动画演示 Linux 版功能，配英文旁白和中英文字幕。支持英文和普通话指令。[下载 MP4](https://github.com/xavier-chen/Voxwing/releases/download/v0.4.0/Voxwing-EN-45s-1080p.mp4) · [中文字幕](https://github.com/xavier-chen/Voxwing/releases/download/v0.4.0/Voxwing-zh-CN-45s.srt) · [英文字幕](https://github.com/xavier-chen/Voxwing/releases/download/v0.4.0/Voxwing-EN-45s-1080p.srt)
 
 ## 下载与启动
 
-本次发布提供 [Linux x86-64 便携包](https://github.com/xavier-chen/Voxwing/releases/download/v0.3.0/Voxwing-0.3.0-linux-x86_64.tar.gz) 和 [SHA256SUMS 校验文件](https://github.com/xavier-chen/Voxwing/releases/download/v0.3.0/SHA256SUMS)。将两者下载到同一目录，然后执行以下命令。
+本次发布提供 [Linux x86-64 便携包](https://github.com/xavier-chen/Voxwing/releases/download/v0.4.0/Voxwing-0.4.0-linux-x86_64.tar.gz) 和 [SHA256SUMS 校验文件](https://github.com/xavier-chen/Voxwing/releases/download/v0.4.0/SHA256SUMS)。将两者下载到同一目录，然后执行以下命令。
 
 ```sh
-grep '  Voxwing-0.3.0-linux-x86_64.tar.gz$' SHA256SUMS | sha256sum --check -
-tar -xzf Voxwing-0.3.0-linux-x86_64.tar.gz
-cd Voxwing-0.3.0-linux-x86_64
+grep '  Voxwing-0.4.0-linux-x86_64.tar.gz$' SHA256SUMS | sha256sum --check -
+tar -xzf Voxwing-0.4.0-linux-x86_64.tar.gz
+cd Voxwing-0.4.0-linux-x86_64
 ./voxwing
 ```
 
-Windows 和 macOS 需从源码构建。0.3.0 的前台控件读取、内置决策与基于前台状态的操作确认目前仅在 Linux 上实现。
+Windows 和 macOS 需从源码构建。0.4.0 的前台控件读取、内置决策与基于前台状态的操作确认目前仅在 Linux 上实现。
 
 [工作台](docs/workbench.png) · [插件界面](docs/plugins.png) · [偏好设置](docs/settings.png) · [系统架构](docs/architecture.md) · [插件开发](docs/plugins.md) · [实测方法与结果](docs/verification.md)
 
+## 切换英文和普通话
+
+点击窗口顶部的 **English**，检查英文唤醒词 **Hello computer**，按需打开 **Wake phrase** 开关，再点 **Save**。要切回普通话，点顶部 **中文**，再点 **保存设置**。切换同时影响工作台与语音识别。两种语言的唤醒词分别保存，升级保留原有中文设置。一次只加载当前语言的语音模型，不会自动判断语种。
+
+| 英文口令 | 含义 |
+| --- | --- |
+| Hello computer, open the browser | 一次唤醒，打开浏览器进入 Google |
+| Search for bike routes | 在 Google 搜索骑行路线 |
+| Click the search box | 点击搜索框 |
+| Scroll down | 向下滚动 |
+| I want to listen to music | 在可访问控件中匹配播放音乐 |
+| Show my orders | 匹配订单入口 |
+| Stop listening | 结束本轮控制，回到待命 |
+
+英文唤醒词支持 1 至 5 个单词，总长 4 至 48 个英文字母和空格。按提示在 15 秒内说 **confirm sending**、**confirm removal**、**confirm payment** 或 **confirm submit**，也可说 **cancel that** 取消。英语转写会输出小写单词，短口令、专名和口音可能造成误识别。无法准确识别确认词时请手动操作。
+
+[英文工作台](docs/workbench-en.png) · [英文设置](docs/settings-en.png)
+
 ## 第一次运行
 
-使用便携包时请完整解压，保留 `models/zh`、语音程序和 ONNX Runtime 动态库的相对位置。Linux 版还需要保留同目录的 `voxwing-decision` 和 `decision/`。本地识别及决策无需联网、Python、API 密钥或后台模型服务。网页功能使用系统中已安装的浏览器。
+使用便携包时请完整解压，保留 `models/zh`、`models/en`、语音程序和 ONNX Runtime 动态库的相对位置。Linux 版还需要保留同目录的 `voxwing-decision` 和 `decision/`。本地识别及决策无需联网、Python、API 密钥或后台模型服务。网页功能使用系统中已安装的浏览器。
 
 | 平台 | 启动方式与条件 |
 | --- | --- |
@@ -41,7 +59,7 @@ Windows 和 macOS 需从源码构建。0.3.0 的前台控件读取、内置决�
 | Windows x64 | 双击 `voxwing.exe`，允许麦克风访问。语音库需要 Microsoft Visual C++ x64 运行库。若缺少 MSVCP140 或 VCRUNTIME140，可从 [Microsoft 获取运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)。便携包未经代码签名。 |
 | macOS 13+ | 在 Mac 上按下文脚本构建，解压后打开 Voxwing.app。按使用的功能授予麦克风、辅助功能和屏幕录制权限。脚本使用本地临时签名，未提交公证。 |
 
-1. 在工作台点击麦克风，说一句普通话。「复制文字」可复制转写结果，内容可以手动修订。录音在连续安静约 0.9 秒后结束，也能再次点击结束。单次上限 20 秒。
+1. 在工作台点击麦克风，用所选语言说一句话。「复制文字」可复制转写结果，内容可以手动修订。录音在连续安静约 0.9 秒后结束，也能再次点击结束。单次上限 20 秒。
 2. 在目标应用打开的情况下试试「向下滚动」「新建标签页」「页内查找 声羽」「输入 今天开会」。使用手动工作台时，操作前请核对预览。确认后，声羽暂时隐藏，向此时的前台窗口发出操作。**不要在这时切换窗口。** 系统焦点策略可能改变实际接收方，滚动也可能跟随鼠标。
 3. 想扩展功能，进入「插件 → 新建插件」。保存生成的 `.rhai` 文件，在插件页刷新并启用它。内置示例含页内查找、网页搜索和英文大写。语音内置的「搜索」优先于同名插件。
 4. 有托盘时，关闭面板会隐藏窗口，若未启用唤醒或桌面共享，面板进程也会退出。支持托盘时可从托盘重新打开，最小化则保留面板。彻底退出请在托盘菜单或「设置」里选择「退出声羽」。命令行参数 `--tray` 可只启动托盘。
@@ -53,7 +71,7 @@ Windows 和 macOS 需从源码构建。0.3.0 的前台控件读取、内置决�
 
 ## 用声音操作桌面
 
-全新配置默认关闭唤醒。在「设置 → 语音唤醒」输入 2 至 10 个汉字，打开开关并保存。开启后麦克风会持续工作。声羽只在本机识别，不保存或上传音频。工作台显示「本地唤醒 · 待命中」后就能说话，隐藏到托盘也可以。编辑设置和插件时暂不响应口令。
+全新配置默认关闭唤醒。在普通话模式下，进入「设置 → 语音唤醒」，输入 2 至 10 个汉字，打开开关并保存。开启后麦克风会持续工作。声羽只在本机识别，不保存或上传音频。工作台显示「本地唤醒 · 待命中」后就能说话，隐藏到托盘也可以。编辑设置和插件时暂不响应口令。
 
 1. 说「小羽小羽，打开网页」。默认打开百度。可以只说一次「小羽小羽」，听到提示音再说指令。
 2. 页面就绪后说「点击搜索框」「搜索西湖骑行路线」「向下滚动」「返回上一页」。在有相应按钮的页面也可说「我想听歌」「我要看看买过的东西」。重名时按通知里的顺序回答「第二个」等。打开常用程序可试「打开计算器」「打开文件管理器」。
@@ -68,7 +86,7 @@ Windows 和 macOS 需从源码构建。0.3.0 的前台控件读取、内置决�
 - 可选的 [TypeSafe Jev 接口](https://api.typesafe.ai/docs) 需在启动前显式指定 `VOXWING_DECISION=jev` 和 `TYPESAFE_API_KEY`。这会将语义匹配所需的转写与候选标签发往 TypeSafe，可能涉及隐私和计费。默认关闭，失败不会自动改用其他外部服务。
 - Windows 与 macOS 保留手动工作台及已有桌面适配。当前版本的控件读取、内置决策与基于前台状态的确认仅在 Linux 实现，其他平台不自动执行无法复核的敏感操作。
 
-唤醒按普通话同音匹配，背景人声、音响和同音词可能误触发。确认口令不验证说话人身份。请避免让声羽执行敏感操作。麦克风、焦点或全局快捷键可能受系统和应用限制。
+普通话唤醒按同音匹配，英文按句首完整单词匹配，背景人声、音响和同音词可能误触发。确认口令不验证说话人身份。请避免让声羽执行敏感操作。麦克风、焦点或全局快捷键可能受系统和应用限制。
 
 ## Wayland 桌面控制
 
@@ -91,14 +109,16 @@ Windows 和 macOS 需从源码构建。0.3.0 的前台控件读取、内置决�
 ./voxwing plugins
 ./voxwing plan '页内查找 声羽'    # 仅打印 JSON，不执行
 ./voxwing new
-./voxwing-voice sample.wav --stream
+./voxwing-voice --lang en english.wav --stream
+./voxwing-voice --lang en --wake-file "Hello computer" commands.wav
+./voxwing-voice --lang zh sample.wav --stream
 ./voxwing-voice --pcm < sample.s16le
 ./voxwing-voice --mic --stream
 ./voxwing-voice --wake 小羽小羽
 ./voxwing-voice --wake-file 小羽小羽 sample.wav
 ```
 
-PCM 输入为单声道 16 kHz 有符号 16 位小端序。WAV 支持常见整数和 32 位浮点音频，自动混音与重采样。Windows 图形子系统程序建议通过管道读取 CLI 输出。`VOXWING_MODEL` 可指定含 `model.int8.onnx` 和 `tokens.txt` 的目录，`VOXWING_ORT` 指定可信动态库的完整路径。当前仅适配这一版中文 Zipformer Small CTC INT8 网络及配套词表。
+PCM 输入为单声道 16 kHz 有符号 16 位小端序。WAV 支持常见整数和 32 位浮点音频，自动混音与重采样。Windows 图形子系统程序建议通过管道读取 CLI 输出。`VOXWING_MODEL` 可指定当前语种的模型目录，`VOXWING_ORT` 指定可信动态库的完整路径。语音程序默认使用中文。可传入 `--lang en` 或设置 `VOXWING_LANG=en`。英文目录应包含配套的编码器、预测网络、联合网络和词表。
 
 使用源码包需安装 Rust 1.95+、平台 C/C++ 构建工具、CMake 和 Python 3。Linux 构建需 pkg-config、Fontconfig、XKB 和 ALSA 开发包，例如 Debian 系的 `libfontconfig1-dev libxkbcommon-dev libasound2-dev`。Windows 建议使用 Visual Studio C++ Build Tools 及 Windows SDK。macOS 需要 Xcode Command Line Tools。
 

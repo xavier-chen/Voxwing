@@ -10,44 +10,52 @@
 
 # Voxwing 声羽
 
-Voxwing is a Rust tray app that lets you control your desktop in Mandarin. Say **“小羽小羽，打开网页”** to open a browser, then ask for a bike route and scroll through the results. The workbench stays hidden while you speak.
+Voxwing is a Rust tray app for hands-free desktop control in **English and Mandarin**. Say **“Hello computer, open the browser”**, then **“search for bike routes”** and **“scroll down”**. The workbench stays hidden while you speak.
 
-On Linux, Voxwing can also find a control by what you want to do. Say **“我想听歌”** (“I'd like some music”) and it can pick **播放音乐** (“Play music”) from the buttons in the active window. Speech recognition and intent matching run on your computer by default.
+On Linux, say **“I want to listen to music”** and Voxwing can select **Play music** from the controls in the active window. Speech recognition and intent matching run locally by default.
 
-> The [45-second film](https://xavier-chen.github.io/Voxwing/) illustrates the Linux workflow with animated examples, English narration and translated commands. The app's interface and voice commands are in Mandarin. [MP4](https://github.com/xavier-chen/Voxwing/releases/download/v0.3.0/Voxwing-EN-45s-1080p.mp4) · [English subtitles](https://github.com/xavier-chen/Voxwing/releases/download/v0.3.0/Voxwing-EN-45s-1080p.srt) · [中文字幕](https://github.com/xavier-chen/Voxwing/releases/download/v0.3.0/Voxwing-zh-CN-45s.srt)
+[Watch the 45-second film](https://xavier-chen.github.io/Voxwing/) · [MP4](https://github.com/xavier-chen/Voxwing/releases/download/v0.4.0/Voxwing-EN-45s-1080p.mp4) · [English subtitles](https://github.com/xavier-chen/Voxwing/releases/download/v0.4.0/Voxwing-EN-45s-1080p.srt) · [中文字幕](https://github.com/xavier-chen/Voxwing/releases/download/v0.4.0/Voxwing-zh-CN-45s.srt)
 
 ## Quick start
 
-Download the [Linux x86-64 bundle](https://github.com/xavier-chen/Voxwing/releases/download/v0.3.0/Voxwing-0.3.0-linux-x86_64.tar.gz) and [SHA256SUMS](https://github.com/xavier-chen/Voxwing/releases/download/v0.3.0/SHA256SUMS). The bundle includes both models and ONNX Runtime. Keep the extracted directory intact.
+Download the [Linux x86-64 bundle](https://github.com/xavier-chen/Voxwing/releases/download/v0.4.0/Voxwing-0.4.0-linux-x86_64.tar.gz) and [SHA256SUMS](https://github.com/xavier-chen/Voxwing/releases/download/v0.4.0/SHA256SUMS). The bundle includes English and Mandarin speech models, the local decision model and ONNX Runtime. Keep the extracted directory intact.
 
 ```sh
-grep '  Voxwing-0.3.0-linux-x86_64.tar.gz$' SHA256SUMS | sha256sum --check -
-tar -xzf Voxwing-0.3.0-linux-x86_64.tar.gz
-cd Voxwing-0.3.0-linux-x86_64
+grep '  Voxwing-0.4.0-linux-x86_64.tar.gz$' SHA256SUMS | sha256sum --check -
+tar -xzf Voxwing-0.4.0-linux-x86_64.tar.gz
+cd Voxwing-0.4.0-linux-x86_64
 ./voxwing
 ```
 
-1. In **设置 → 语音唤醒** (Settings → Voice activation), choose a wake phrase of 2–10 Chinese characters, enable it and save. Wake listening is off by default. Enabling it keeps the microphone active.
-2. Wait for **待命中** (ready), then say the first phrase below. Wait for each action to finish before speaking again.
-3. Say **“停下”** to end the session. After roughly 12 seconds of inactivity, Voxwing returns to standby. Disable voice activation in the tray to stop listening.
+### Choose your language
 
-| Say in Mandarin | What happens |
-| --- | --- |
-| 小羽小羽，打开网页 | Wake Voxwing and open a browser. |
-| 搜索西湖骑行路线 | Search the web for cycling routes around West Lake. |
-| 向下滚动 | Scroll down. |
-| 点击搜索框 | Focus an accessible search field. |
-| 取消 | Cancel a pending action or end the session. |
+1. Click **English** in the top bar. In Settings, keep **Hello computer** or enter your own wake phrase. Turn on **Wake phrase** and select **Save**. Wake listening is off by default and keeps the microphone active while enabled.
+2. Say the first phrase below and wait for the browser to open. Follow up without repeating the wake phrase.
+3. To switch back, click **中文** and **保存设置**. Each language keeps its own wake phrase. The switch selects one speech model and changes the interface. Existing installations keep their Mandarin phrase on upgrade.
+
+| English | 普通话 | Action |
+| --- | --- | --- |
+| Hello computer, open the browser | 小羽小羽，打开网页 | Wake and open Google in English or Baidu in Mandarin |
+| Search for bike routes | 搜索骑行路线 | Search the web |
+| Click the search box | 点击搜索框 | Focus a search field |
+| Scroll down | 向下滚动 | Move down the page |
+| Show my orders | 我要看看买过的东西 | Find a matching control in the active app |
+| Type good morning | 输入早上好 | Type in the focused field |
+| Stop listening | 停下 | End the session and return to standby |
+
+English wake phrases use 4–48 letters and spaces, up to five words. Mandarin phrases use 2–10 Chinese characters. After about 12 seconds of inactivity the app returns to standby. Disable wake listening in the tray to stop using the microphone.
 
 Prefer push-to-talk? Click the microphone in the workbench, review the transcript and preview the action before running it.
 
 <p align="center">
-  <img src="docs/workbench.png" width="700" alt="Voxwing workbench with a microphone, transcript field and command preview">
+  <img src="docs/workbench-en.png" width="700" alt="Voxwing workbench with a microphone, transcript field and command preview">
 </p>
+
+[English settings](docs/settings-en.png) · [中文工作台](docs/workbench.png)
 
 ## What runs where
 
-| Platform | Status in 0.3.0 |
+| Platform | Status in 0.4.0 |
 | --- | --- |
 | **Linux x86-64** | Portable build tested on Ubuntu GNOME Wayland. The UI uses X11 or XWayland. Native Wayland input uses Mutter on GNOME. Portal support varies by desktop. |
 | **Windows x64** | Build from source. Manual workbench and desktop adapters. The Linux voice-control workflow has not been verified on Windows. |
@@ -57,30 +65,40 @@ The on-device control picker and foreground checks for important actions are Lin
 
 ### How a command becomes a click
 
-1. **Listen.** The `voxwing-voice` worker transcribes Mandarin with a streaming Zipformer CTC model.
+1. **Listen.** The `voxwing-voice` worker loads one streaming model at a time. English uses a Zipformer2 transducer and Mandarin uses Zipformer CTC.
 2. **Choose.** Direct commands and matching names take priority. If needed, `voxwing-decision` runs Laya Multilingual INT8 on up to 18 eligible controls and a no-match option. Unstable results trigger a clarification.
-3. **Act.** The host checks the foreground context. Recognized send, delete, payment and submission actions require a separate, action-specific confirmation within 15 seconds.
+3. **Act.** The host checks the foreground context. When prompted, say **confirm sending**, **confirm removal**, **confirm payment** or **confirm submit** within 15 seconds. A generic “yes” is insufficient. Say **cancel that** to stop.
 
 To test local selection without interacting with the desktop, run this in the extracted Linux directory.
 
 ```sh
-./voxwing --choose '我想听歌' 查看订单 播放音乐 个人设置 第一条路线 第二条路线
-# 播放音乐
+./voxwing --choose 'i want to listen to music' 'View orders' 'Play music' 'Profile settings' 'First route' 'Second route'
+# Play music
 ```
+
+### Standalone speech recognition
+
+```sh
+./voxwing-voice --lang en recording.wav --stream
+./voxwing-voice --lang en --wake-file "Hello computer" commands.wav
+./voxwing-voice --lang zh --wake-file 小羽小羽 commands-zh.wav
+```
+
+The standalone worker prints text and wake events without operating your desktop. Its default is `zh`. Use `--lang en` or set `VOXWING_LANG=en`. English transcripts use lowercase words without punctuation. Expect errors with short phrases, names or background noise.
 
 ## Privacy and control
 
 - Wake detection and transcription run locally. Voxwing does not save microphone recordings. Background speech can trigger a wake phrase, and confirmation does not verify who is speaking.
-- Check the target and contents before confirming. Say **“取消”** to cancel. Labels can be misleading, so keep passwords, payments and irreversible actions under manual control.
+- Check the target and contents before confirming. Say **“cancel that”** or **“取消”** to cancel. Labels can be misleading, so keep passwords, payments and irreversible actions under manual control.
 - Web searches go to the destination site. On Linux, Chrome may use a separate profile with its own cookies and history. Set `VOXWING_DEFAULT_BROWSER=1` to prefer the system browser. Mandarin text entry may overwrite your clipboard.
 - An optional screen assistant sends a screenshot and task to the endpoint you configure when you explicitly request it. The optional Jev integration sends transcripts and candidate labels to TypeSafe. Both are separate from the default local workflow.
 
 ## Plugins
 
-Create a plugin from **插件 → 新建插件**. Replace the generated file with the example below, refresh the plugin list and enable it. Say **“微调左边”** during a session to move the pointer six pixels left.
+Create a plugin from **Plugins → New plugin**. Replace the generated file with the example below, refresh the plugin list and enable it. Say **“nudge left”** during a session to move the pointer six pixels left.
 
 ```rhai
-// {"name":"微调左边","trigger":"微调左边","about":"让指针向左微调 6 像素","permissions":["pointer"]}
+// {"name":"Nudge left","trigger":"nudge left","about":"Move the pointer left by six pixels","permissions":["pointer"]}
 [move_pointer(-6, 0)]
 ```
 

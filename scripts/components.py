@@ -27,6 +27,16 @@ MODEL = {
 BASE = 'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01/resolve/'
 REV = '763e4e5169ede1a08c65ee03b20ee6adb797ad0a'
 
+EN_BASE = 'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26/resolve/'
+EN_REV = '672fbf1b30579d6585301139bb363f42a0ad4a24'
+EN_MODEL = {
+    'decoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx': '98da299f471e38bb4e1a8df579b8cc9122d6039576a77e357b3c60f17dd83b02',
+    'encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx': '563fde436d16cf7607cf408cd6b30909819d03162652ef389c2450ced3f45ac1',
+    'joiner-epoch-99-avg-1-chunk-16-left-128.int8.onnx': 'd944208d660d67c8d72cd2acaeac971fa5ceb8c80e76c1968148846fedd6e297',
+    'tokens.txt': '49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb',
+}
+SPEECH = {'zh': (BASE, REV, MODEL), 'en': (EN_BASE, EN_REV, EN_MODEL)}
+
 def fetch(url, digest):
     cache = Path(os.environ.get('VOXWING_CACHE', 'target/assets')) / digest
     cache.parent.mkdir(parents=True, exist_ok=True)
@@ -35,7 +45,7 @@ def fetch(url, digest):
     else:
         print('Downloading', url, flush=True)
         with urllib.request.urlopen(url, timeout=60) as f:
-            data = f.read(50_000_000)
+            data = f.read(80_000_000)
     if hashlib.sha256(data).hexdigest() != digest:
         raise RuntimeError('SHA256 mismatch: ' + url)
     if not cache.exists():
@@ -54,13 +64,14 @@ def install(out, target):
         if lib.is_symlink():
             lib.unlink()
         lib.write_bytes(z.read(native))
-    dest = out / 'models' / 'zh'
-    dest.mkdir(parents=True, exist_ok=True)
-    for file, digest in MODEL.items():
-        path = dest / file
-        if path.is_symlink():
-            path.unlink()
-        path.write_bytes(fetch(BASE + REV + '/' + file, digest))
+    for lang, (base, revision, files) in SPEECH.items():
+        dest = out / 'models' / lang
+        dest.mkdir(parents=True, exist_ok=True)
+        for file, digest in files.items():
+            path = dest / file
+            if path.is_symlink():
+                path.unlink()
+            path.write_bytes(fetch(base + revision + '/' + file, digest))
     print('Ready:', out)
 
 if __name__ == '__main__':

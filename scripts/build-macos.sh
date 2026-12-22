@@ -17,6 +17,8 @@ res="$app/Contents/Resources"
 mkdir -p "$bin" "$res/models/zh" "$stage/mark.iconset"
 cp target/release/{voxwing,voxwing-voice,libonnxruntime.dylib} "$bin/"
 cp target/release/models/zh/{tokens.txt,model.int8.onnx} "$res/models/zh/"
+mkdir -p "$res/models/en"
+cp target/release/models/en/{tokens.txt,{encoder,decoder,joiner}-epoch-99-avg-1-chunk-16-left-128.int8.onnx} "$res/models/en/"
 cp -R licenses docs README.md README.zh-CN.md NOTICE.md target/release/onnxruntime-* "$res/"
 icon="$(find target/release/build -name Voxwing.png -print | head -n 1)"
 for size in 16 32 128 256 512; do
@@ -36,7 +38,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>Voxwing</string>
 <key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>0.3.0</string>
+<key>CFBundleShortVersionString</key><string>0.4.0</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
@@ -48,6 +50,6 @@ codesign --force --sign - "$bin/libonnxruntime.dylib"
 codesign --force --sign - "$bin/voxwing-voice"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
-out="$PWD/dist/Voxwing-0.3.0-macos-$arch.zip"
+out="$PWD/dist/Voxwing-0.4.0-macos-$arch.zip"
 ditto -c -k --keepParent "$app" "$out"
 shasum -a 256 "$out"

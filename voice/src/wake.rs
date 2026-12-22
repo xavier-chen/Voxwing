@@ -1,4 +1,6 @@
-//! Local, VAD-gated Mandarin wake phrases. Suppress all transcripts before wake.
+//! Local, VAD-gated Mandarin and English wake phrases. Suppress all transcripts before wake.
+#[path = "../../common/phrases.rs"]
+mod phrases;
 use crate::Recognizer;
 use anyhow::{Result, ensure};
 use pinyin::ToPinyin;
@@ -12,6 +14,25 @@ fn same(a: char, b: char) -> bool {
     a == b || matches!((a.to_pinyin(),b.to_pinyin()),(Some(a),Some(b)) if a.plain()==b.plain())
 }
 fn strip_word<'a>(s: &'a str, word: &str) -> Option<&'a str> {
+    if word.is_ascii() {
+        let mut tail = s;
+        for expected in word.split_whitespace() {
+            let i = tail
+                .find(|c: char| c.is_whitespace() || ",.!?".contains(c))
+                .unwrap_or(tail.len());
+            let (heard, rest) = tail.split_at(i);
+            if !(heard.eq_ignore_ascii_case(expected)
+                || (expected.eq_ignore_ascii_case("hello")
+                    && (heard.eq_ignore_ascii_case("hullo")
+                        || heard.eq_ignore_ascii_case("hallo")))
+                || (expected.eq_ignore_ascii_case("hey") && heard.eq_ignore_ascii_case("hay")))
+            {
+                return None;
+            }
+            tail = rest.trim_start_matches([',', ' ', '.', '!', '?']);
+        }
+        return Some(tail);
+    }
     let mut chars = s.chars();
     for c in word.chars() {
         if !same(chars.next()?, c) {
@@ -73,11 +94,17 @@ pub struct Listener {
 }
 impl Listener {
     pub fn new(word: &str, runtime: PathBuf, model: PathBuf) -> Result<Self> {
-        ensure!(
-            (2..=10).contains(&word.chars().count())
-                && word.chars().all(|c| c.to_pinyin().is_some()),
-            "唤醒词需要 2 到 10 个汉字"
-        );
+        if word.is_ascii() {
+            ensure!(
+                phrases::valid_wake(word, true),
+                "Use 4–48 letters and spaces, up to five English words"
+            );
+        } else {
+            ensure!(
+                phrases::valid_wake(word, false) && word.chars().all(|c| c.to_pinyin().is_some()),
+                "唤醒词需要 2 到 10 个汉字"
+            );
+        }
         Ok(Self {
             word: word.to_owned(),
             runtime,
@@ -208,20 +235,7 @@ impl Listener {
             }
             let command = normalize(body);
             send(&format!("command\t{command}"));
-            if matches!(
-                command,
-                "停下"
-                    | "停止"
-                    | "算了"
-                    | "先这样"
-                    | "结束控制"
-                    | "关闭语音控制"
-                    | "退出控制"
-                    | "停止任务"
-                    | "取消操作"
-                    | "取消执行"
-                    | "取消"
-            ) {
+            if phrases::stop_phrase(command) {
                 self.reset();
                 send("timeout");
             }
@@ -231,6 +245,56 @@ impl Listener {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wake_validation() {
+        for s in ["Hello computer", "Bright star", "Computer"] {
+            assert!(phrases::valid_wake(s, true))
+        }
+        for s in [
+            "",
+            "hi",
+            "a  b",
+            "hello world!",
+            "one two three four five six",
+            "小羽小羽",
+        ] {
+            assert!(!phrases::valid_wake(s, true))
+        }
+        assert!(phrases::valid_wake("小羽小羽", false));
+        assert!(!phrases::valid_wake("hello", false));
+    }
+    #[test]
+    fn english_prefix_boundaries_and_cancellation() {
+        assert_eq!(
+            strip_word("Hello COMPUTER, open the browser", "hello computer"),
+            Some("open the browser")
+        );
+        assert_eq!(strip_word("hello computers", "hello computer"), None);
+        assert_eq!(strip_word("say hello computer", "hello computer"), None);
+        assert_eq!(strip_word("hay computer", "hey computer"), Some(""));
+        let mut listener = Listener::new("Hello Computer", "".into(), "".into()).unwrap();
+        let mut out = vec![];
+        for text in [
+            "scroll up",
+            "hello computer scroll down",
+            "new tab",
+            "cancel",
+            "scroll up",
+        ] {
+            listener.decode(text, true, &mut |e| out.push(e.to_owned()));
+            listener.fired = false;
+        }
+        assert_eq!(
+            out,
+            [
+                "wake",
+                "command\tscroll down",
+                "command\tnew tab",
+                "command\tcancel",
+                "timeout"
+            ]
+        );
+    }
     #[test]
     fn one_wake_and_stop() {
         let mut l = Listener::new("小羽小羽", "".into(), "".into()).unwrap();
