@@ -1,0 +1,28 @@
+name: Bug report · 问题反馈
+description: Report a reproducible problem with Voxwing · 报告可复现的问题
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Use sample commands, remove personal data and leave out recordings, credentials and private screenshots.
+        问题会公开显示。请用示例指令复现，隐去个人信息、录音、密钥和含有隐私的截图。
+  - type: input
+    id: environment
+    attributes:
+      label: Version and desktop · 版本与桌面环境
+      placeholder: Voxwing 0.3.0, Ubuntu 26.04, GNOME Wayland, Chrome
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce · 复现步骤
+      description: Include the command, active application and any plugins involved. 请注明口令、前台应用和涉及的插件。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Actual and expected behavior · 实际与预期结果
+    validations:
+      required: true

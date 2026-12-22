@@ -14,7 +14,7 @@ NAME = 'Voxwing-0.3.0'
 
 
 def source_files():
-    for name in ['Cargo.toml', 'Cargo.lock', 'build.rs', '.gitignore', 'README.md', 'NOTICE.md']:
+    for name in ['Cargo.toml', 'Cargo.lock', 'build.rs', '.gitignore', 'README.md', 'README.zh-CN.md', 'NOTICE.md']:
         yield ROOT / name
     for folder in ['common', 'core', 'voice', 'decision', 'src', 'ui', 'plugins', 'scripts', 'docs', 'licenses']:
         for path in sorted((ROOT / folder).rglob('*')):

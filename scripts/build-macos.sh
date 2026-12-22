@@ -17,7 +17,7 @@ res="$app/Contents/Resources"
 mkdir -p "$bin" "$res/models/zh" "$stage/mark.iconset"
 cp target/release/{voxwing,voxwing-voice,libonnxruntime.dylib} "$bin/"
 cp target/release/models/zh/{tokens.txt,model.int8.onnx} "$res/models/zh/"
-cp -R licenses docs README.md NOTICE.md target/release/onnxruntime-* "$res/"
+cp -R licenses docs README.md README.zh-CN.md NOTICE.md target/release/onnxruntime-* "$res/"
 icon="$(find target/release/build -name Voxwing.png -print | head -n 1)"
 for size in 16 32 128 256 512; do
     sips -z "$size" "$size" "$icon" --out "$stage/mark.iconset/icon_${size}x${size}.png" > /dev/null
