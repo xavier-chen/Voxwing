@@ -1,0 +1,239 @@
+import {Label, Hint, Hit, Button, Field, Card} from "controls.slint";
+import {ScrollView, AboutSlint} from "std-widgets.slint";
+
+export struct Addon { name:string, details:string, enabled:bool, example:string }
+export component Studio inherits Window {
+    title: "声羽  ·  Voxwing";
+    icon: @image-url("mark.svg"); no-frame: true;
+    background: transparent; width:920px; height:654px;
+    in property <image> waves;
+    in property <image> target;
+    in-out property <int> page;
+    in-out property <string> prompt;
+    in-out property <bool> screen;
+    in-out property <string> base;
+    in-out property <string> model;
+    in property <string> destination;
+    in property <string> message;
+    in property <string> details;
+    in property <string> note;
+    in property <string> shortcut;
+    in property <string> status;
+    in property <string> heard;
+    in property <bool> listening;
+    in property <bool> busy;
+    in property <bool> ready;
+    in property <bool> read-only;
+    in property <bool> wayland;
+    in property <bool> gnome;
+    in property <bool> can-input;
+    in property <bool> connected;
+    in property <bool> authorizing;
+    in-out property <bool> native;
+    in-out property <string> word;
+    in-out property <bool> wake-enabled;
+    in property <bool> armed;
+    in property <bool> awake;
+    in property <bool> pending;
+    in property <bool> can-continue;
+    in property <[Addon]> addons;
+    callback command(string);
+    callback toggle(int);
+    forward-focus: keys;
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text==Key.Escape {root.command("cancel");return accept;}
+            return reject;
+        }
+    }
+
+    Rectangle {
+        x:16px; y:12px; width:888px; height:622px;
+        background:#f7f8fc; border-radius:23px; border-color:#dbddea; border-width:1px;
+        drop-shadow-blur:16px; drop-shadow-color:#10134230; drop-shadow-offset-y:4px;
+        WindowMoveArea {x:0;y:0;width:100%;height:80px;}
+        Image { x:32px; y:23px; width:38px; height:38px; source:@image-url("mark.svg"); }
+        Label {x:79px; y:22px; height:39px; font-size:21px; font-weight:800; text:"声羽";}
+        Label {x:130px; y:24px; height:38px; font-size:18px; font-weight:700; letter-spacing:-0.5px; color:#3a3c54; text:"Voxwing";}
+        for tab[i] in [{name:"工作台", icon:@image-url("icons/wave.svg")},{name:"插件",icon:@image-url("icons/grid.svg")},{name:"设置",icon:@image-url("icons/tune.svg")}]: Rectangle {
+            x:296px + 102px*i; y:24px; height:36px; width:99px;
+            border-radius:11px; background:root.page==i ? #eae7ff : hit.has-hover ? #efeff6 : transparent;
+            HorizontalLayout {alignment:center;spacing:8px;
+                Rectangle {width:17px; Image {source:tab.icon; width:17px;height:17px;colorize:title.color;}}
+                title := Label {text:tab.name; font-weight:600; color:root.page==i ? #5940d9 : #666982;}
+            }
+            hit := Hit {clicked=>{if !root.busy {root.page=i; root.command("tab");}}}
+        }
+        Rectangle {
+            x:714px; y:25px; width:61px;height:33px;border-radius:15px;
+            background: root.page==3 ? #eae7ff : about.has-hover ? #e9eaf4 : transparent;
+            Hint {text:"关于";horizontal-alignment:center;width:100%;color:root.page==3 ? #5940d9 : #666982;}
+            about := Hit {enabled:!root.busy;clicked=>{root.page=3; root.command("tab");}}
+        }
+        for ctrl[i] in [{id:"minimize",icon:@image-url("icons/min.svg")},{id:"hide",icon:@image-url("icons/close.svg")}]: Rectangle {
+            x:782px + 39px*i; y:25px; width:33px;height:33px;border-radius:17px;
+            background: win.has-hover ? (i==0 ? #e9eaf4 : #ffe5e9) : transparent;
+            Image {width:19px;height:19px;source:ctrl.icon;colorize:#686c84;}
+            win := Hit {clicked=>{root.command(ctrl.id);}}
+        }
+        if root.page==0: Rectangle {
+            x:32px;y:84px;width:824px;height:484px;
+            Image {y:0;width:100%;height:202px;source:root.waves;}
+            Rectangle {
+                x:33px; y:58px; width:87px;height:87px; border-radius:44px;
+                background:#ffffff17; border-width:1px;border-color:#ffffff3f;
+                Rectangle {
+                    width:71px;height:71px;border-radius:36px;
+                    background: (root.listening || root.awake) ? #f78ea7 : mic.has-hover ? #d9d6ff : white;
+                    Image {width:32px;height:32px;source: (root.listening || root.awake) ? @image-url("icons/stop.svg") : @image-url("icons/mic.svg");colorize:#5441d2;}
+                }
+                mic := Hit {enabled:!root.busy||root.listening;clicked=>{root.command(root.awake?"cancel":"voice");}}
+            }
+            Label {x:146px;y:49px;height:26px;color:#c5c6f5;font-weight:600;font-size:12px; letter-spacing:1.2px;
+                text:(root.listening || root.awake) ? "正在聆听" : root.armed ? "本地唤醒  ·  待命中" : "本地语音  ·  普通话";}
+            Label {x:145px;y:76px;height:45px;width:475px;color:white;font-size:28px;font-weight:700;overflow:elide;
+                text:(root.listening || root.awake) ? (root.heard=="" ? "请说指令…" : root.heard) : root.armed ? "说「" + root.word + "」" : "点击麦克风说话";}
+            Label {x:146px;y:130px;height:23px;font-size:13px;color:#d2d1f5;
+                text:(root.listening || root.awake) ? "停顿后自动结束，也可以再次点击停止" : root.armed ? "一次唤醒可连续操作，说「停下」结束" : root.shortcut;}
+            Rectangle {y:224px;width:100%;height:60px;
+                for m[i] in [{title:"本地指令",icon:@image-url("icons/key.svg")},{title:"屏幕助手",icon:@image-url("icons/monitor.svg")}]: Rectangle {
+                    x:104px*i; y:0;width:102px;height:38px;
+                    Image{x:0;width:17px;height:17px;source:m.icon;colorize:mode.color;}
+                    mode := Label {x:24px;text:m.title;font-weight:600;color:root.screen==(i==1)?#6047db:#74788e;}
+                    if root.screen==(i==1): Rectangle{x:0;y:35px;height:3px;width:80px;background:#6953eb;border-radius:2px;}
+                    Hit {enabled:!root.busy;clicked=>{root.screen=i==1;root.command("reset");}}
+                }
+                Hint {x:229px; y:0; height:38px; width:595px;horizontal-alignment:right;overflow:elide;
+                    text:root.screen ? (root.read-only?"系统截图将发送至  ":"将发送当前屏幕截图至  ") + root.destination : (!root.can-input?"Wayland  ·  在设置里开启键鼠控制":root.wayland?"手动预览  ·  语音直接操作":"只生成预览，确认后才会执行");}
+            }
+            Card {
+                y:274px;width:100%;height:65px;
+                border-color: editor.has-focus ? #9789f6 : #dbdde8;
+                drop-shadow-blur:9px;drop-shadow-color:#34298b09;drop-shadow-offset-y:3px;
+                if root.prompt=="": Hint {x:20px;font-size:15px; color:#8d91a5;
+                    text:root.screen ? "描述目标，例如，帮我找到导出按钮" : "输入指令，例如，向下滚动";}
+                editor := TextInput {
+                    x:20px;width:root.prompt==""?628px:535px;height:100%;text<=>root.prompt; enabled: !root.busy;single-line:true;
+                    color:#25233c;font-size:16px;vertical-alignment:center;
+                    selection-background-color:#e4dfff;selection-foreground-color:#22165a;
+                    accepted=>{if !root.screen { root.command("plan"); }}
+                    edited=>{root.command("edit");}
+                }
+                if root.prompt!="" && !root.busy: Button {x:564px;width:98px;height:45px;title:"复制文字";
+                    invoke=>{editor.select-all();editor.copy();root.command("copied");}}
+                Button {x:673px;width:140px;height:45px;primary:true;title:root.screen?"截屏并发送":"预览指令";
+                    glyph:root.screen?@image-url("icons/spark.svg"):@image-url("icons/arrow.svg");
+                    active:!root.busy;invoke=>{root.command("plan");}}
+            }
+            if root.message=="" && !root.busy: Rectangle {
+                x:0; y:361px;width:824px;height:120px;
+                Label {x:0;y:0;height:24px;text:root.screen?"试试这些问题":"常用指令";font-size:15px;font-weight:700;}
+                for quick[i] in [
+                    {title:"向下滚动",desc:"浏览下一段内容",example:"找出当前页面的搜索按钮",glyph:@image-url("icons/down.svg"),color:#6148e7,bg:#efeaff},
+                    {title:"新建标签页",desc:"在浏览器中打开新标签",example:"总结屏幕上的主要内容",glyph:@image-url("icons/tab.svg"),color:#107e85,bg:#ddf5f3},
+                    {title:"页内查找",desc:"用关键词定位文字",example:"解释当前界面的提示信息",glyph:@image-url("icons/search.svg"),color:#c46b31,bg:#fff0dc}
+                ]: Card {
+                    x:i*279px;y:36px; width:266px;height:81px;
+                    border-color: go.has-hover ? #a99dfb : #e3e4ed;
+                    Rectangle { x:16px; width:40px;height:40px; border-radius:12px;background:quick.bg;
+                        Image {source:quick.glyph;colorize:quick.color;height:20px;width:20px;} }
+                    Label {x:68px;y:16px;height:23px;text:root.screen ? ["定位控件","概括页面","解释提示"][i] : quick.title;font-weight:650;}
+                    Hint {x:68px;y:42px;height:21px;font-size:12px;text:root.screen?quick.example:quick.desc;}
+                    Image {x:232px;y:17px;width:16px;height:16px;source:@image-url("icons/corner.svg");colorize:#999caf;}
+                    go := Hit {clicked=>{root.command("reset");root.prompt=root.screen?quick.example:(i==2?"页内查找 ":quick.title);editor.focus();}}
+                }
+            }
+            if root.message!="" || root.busy: Card {
+                y:364px; height:114px;width:100%;
+                Label {x:18px;y:13px; height:24px;width:560px;font-size:14px;font-weight:650;color:#5643c7; text:root.message;overflow:elide;}
+                ScrollView {x:18px;y:41px;width:root.target.width>0?350px:538px;height:63px;
+                    Label {x:0;y:0;width:root.target.width>0?326px:512px;wrap:char-wrap;text:root.details;}
+                }
+                if root.target.width>0: Rectangle {
+                    x:387px;width:168px;height:86px;border-width:1px;border-color:#c1bbea;border-radius:8px;clip:true;
+                    Image {width:166px;height:84px;source:root.target;}
+                    Rectangle{width:24px;height:24px;border-radius:12px;border-width:3px;border-color:#ff355b;
+                        Rectangle{width:5px;height:5px;background:#ff355b;border-radius:3px;}}
+                }
+                Button {x:root.pending||root.can-continue?580px:712px;width:94px;title:root.busy?"停止":root.pending?"取消":"清除";invoke=>{root.command("cancel");}}
+                if root.pending||root.can-continue: Button {x:685px;width:122px;primary:true;title:root.pending?"确认执行":"再看屏幕";invoke=>{root.command(root.pending?"run":"continue");}}
+            }
+        }
+        if root.page==1: Rectangle {
+            x:32px;y:94px;width:824px;height:470px;
+            Label{x:0;y:0;height:36px;text:"我的插件";font-size:24px;font-weight:750;}
+            Hint{x:0;y:42px;height:24px;text:"每个插件都是一个可编辑的 .rhai 文件，修改后点击刷新。";}
+            Button{x:482px;y:9px;width:82px;title:"刷新";invoke=>{root.command("reload");}}
+            Button{x:574px;y:9px;width:122px;title:"打开目录";glyph:@image-url("icons/folder.svg");invoke=>{root.command("folder");}}
+            Button{x:706px;y:9px;width:118px;title:"新建插件";glyph:@image-url("icons/plus.svg");primary:true;invoke=>{root.command("new");}}
+            ScrollView {
+                x:0; y:90px;width:100%;height:366px;
+                VerticalLayout {spacing:12px;
+                    for addon[i] in root.addons: Card {
+                        height:92px;
+                        Rectangle{x:20px;width:46px;height:46px;border-radius:13px;background:#edebff;
+                            Image{source:@image-url("icons/code.svg");width:22px;height:22px;colorize:#624ae0;}}
+                        Label{x:82px;y:21px;height:24px;width:476px;text:addon.name; font-size:16px;font-weight:650;overflow:elide;}
+                        Hint{x:82px;y:47px;height:23px;width:505px;text:addon.details;overflow:elide;}
+                        Button{x:594px;width:106px;title:"试一试";active:addon.enabled;invoke=>{root.command("reset");root.screen=false;root.page=0;root.prompt=addon.example;}}
+                        Rectangle {x:740px;width:46px;height:26px;border-radius:15px;background:addon.enabled?#6750ea:#cacdd8;
+                            Rectangle{x:addon.enabled?23px:3px;width:20px;height:20px;border-radius:11px;background:white;}
+                            Hit{clicked=>{root.toggle(i);}}
+                        }
+                    }
+                }
+            }
+        }
+        if root.page==2: Rectangle {
+            x:32px;y:94px;width:824px;height:480px;
+            Label{x:0;y:0;height:36px;text:"偏好设置";font-size:24px;font-weight:750;}
+            Button{x:698px;y:0;width:126px;height:35px;title:"组件目录";invoke=>{root.command("models");}}
+            Card{y:50px;width:100%;height:100px;
+                Rectangle{x:19px;width:44px;height:44px;border-radius:14px;background:#ebe8ff;
+                    Image{width:22px;height:22px;source:@image-url("icons/mic.svg");colorize:#634ce2;}}
+                Label{x:78px;y:17px;height:28px;text:"语音唤醒";font-size:16px;font-weight:650;}
+                Hint{x:78px;y:49px;height:28px;text:"本机持续监听。普通指令直接执行，重要操作单独确认。";}
+                Field{x:492px;width:208px;height:42px;value<=>root.word;hint:"小羽小羽";}
+                Rectangle{x:724px;width:58px;height:31px;border-radius:16px;background:root.wake-enabled?#6750ea:#cacdd8;
+                    Rectangle{x:root.wake-enabled?30px:3px;width:25px;height:25px;border-radius:13px;background:white;}
+                    Hit{clicked=>{root.wake-enabled=!root.wake-enabled;}}
+                }
+            }
+            if root.wayland: Card{y:162px;width:100%;height:88px;
+                Label{x:21px;y:14px;height:27px;text:"Wayland  ·  桌面控制";font-size:16px;font-weight:650;}
+                Hint{x:21px;y:43px;height:26px;width:430px;overflow:elide;
+                    text:root.authorizing?"等待系统授权…":root.connected?(root.read-only?"系统已授权键盘与鼠标":"已共享单个显示器，可定位并点击"):root.gnome && root.native?"GNOME 按需临时连接，输入文字会使用剪贴板":"授权键鼠即可执行指令，屏幕定位需单独共享";}
+                if root.gnome && !root.connected: Button{x:447px;width:116px;title:root.native?"本机控制 ✓":"本机控制";active:!root.authorizing;invoke=>{root.native=!root.native;}}
+                Button{x:574px;width:106px;title:root.connected?"断开授权":"授权键鼠";active:!root.authorizing;invoke=>{root.command(root.connected?"disconnect":"grant");}}
+                Button{x:691px;width:111px;title:"共享屏幕";active:!root.authorizing && !root.connected;invoke=>{root.command("share");}}
+            }
+            Card{y:root.wayland?262px:166px;width:100%;height:root.wayland?143px:230px;
+                Label{x:20px;y:14px;height:26px;text:"屏幕助手";font-weight:650;font-size:16px;}
+                Hint{x:113px;y:14px;height:26px;text:"只在点击发送后将画面和任务发给指定的视觉服务。";}
+                Label{x:20px;y:48px;height:40px;text:"接口";}
+                Field{x:70px;y:48px;width:453px;height:40px;value<=>root.base;hint:"http://127.0.0.1:11434/v1";}
+                Label{x:545px;y:48px;height:40px;text:"模型";}
+                Field{x:592px;y:48px;width:210px;height:40px;value<=>root.model;hint:"视觉模型名称";}
+                Hint{x:20px;y:99px;height:27px;text:"密钥通过 VOXWING_API_KEY 和 VOXWING_API_BASE 环境变量配置。";}
+            }
+            Button{x:0;y:425px;width:114px;title:"退出声羽";invoke=>{root.command("quit");}}
+            Button{x:698px;y:425px;width:126px;active:!root.authorizing;title:"保存设置";glyph:@image-url("icons/check.svg");primary:true;invoke=>{root.command("save");}}
+        }
+        if root.page==3: Card {
+            x:32px;y:94px;width:824px;height:456px;
+            Image{y:40px;width:80px;height:80px;source:@image-url("mark.svg");}
+            Label{y:134px;height:40px;font-weight:750;font-size:27px;text:"声羽  Voxwing";}
+            Hint{y:180px;height:20px;text:"版本 0.3.0     /     Rust · Zipformer · ONNX Runtime";}
+            Label{y:228px;height:26px;text:"一次唤醒，连续说出指令。说「停下」结束。";}
+            Hint{y:258px;height:24px;text:"请在确认前检查目标窗口、操作内容和截图发送地址。";}
+            Rectangle {x:180px; y:305px; height:1px; width:464px;background:#e6e7f0;}
+            AboutSlint {y:322px;width:240px;height:115px;}
+        }
+        Rectangle {x:32px; y:580px; height:1px; width:824px;background:#e6e7f0;}
+        Rectangle{x:34px;y:598px;width:7px;height:7px;border-radius:4px;background:root.ready?#21b18e:#eda73b;}
+        Hint{x:49px;y:585px;height:32px;width:548px;text:root.note!=""?root.note:root.status;overflow:elide;font-size:12px;}
+        Hint{x:615px;y:585px;height:32px;width:239px;horizontal-alignment:right;font-size:12px;
+            text:root.screen && root.page==0 ? (root.read-only?"屏幕答疑  ·  手动操作":"截图需确认  ·  逐步执行") : root.armed ? "麦克风开启  ·  本地唤醒" : "本地处理  ·  按需加载";}
+    }
+}

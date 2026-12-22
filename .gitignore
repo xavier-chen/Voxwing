@@ -1,0 +1,16 @@
+/target/
+/dist/
+/models/
+*.onnx
+*.wav
+*.so*
+*.dll
+*.dylib
+
+# Local environments and development files
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+.DS_Store
